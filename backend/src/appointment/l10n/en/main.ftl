@@ -77,6 +77,7 @@ invalid-credentials = The provided credentials are not valid.
 disabled-account = Your account has been disabled.
 oauth-invalid-state = Invalid state.
 oauth-email-unavailable = Email could not be retrieved.
+subscription-required = An active subscription is required.
 oauth-error = There was an error with the authentication flow. Please try again.
 
 ## Zoom Exceptions

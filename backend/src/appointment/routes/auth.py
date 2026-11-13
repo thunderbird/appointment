@@ -18,7 +18,7 @@ from starlette.responses import JSONResponse
 
 from .. import utils
 from ..controller.apis.accounts_client import AccountsClient
-from ..controller.apis.oidc_client import OIDCClient
+from ..controller.apis.oidc_client import OIDCClient, is_subscribed
 from ..controller.auth import schedule_slugs_by_subscriber, user_links_by_subscriber
 from ..database import repo, schemas
 from ..database.models import Subscriber, ExternalConnectionType
@@ -388,6 +388,9 @@ def oidc_token(
     token_data = oidc_client.introspect_token(data.access_token)
     if not token_data:
         raise HTTPException(status_code=403, detail=l10n('invalid-credentials'))
+
+    if not is_subscribed(token_data):
+        raise validation.SubscriptionRequiredException()
 
     oidc_id = token_data.get('sub')
     name = token_data.get('name')

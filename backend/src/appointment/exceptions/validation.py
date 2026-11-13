@@ -61,6 +61,16 @@ class InvalidTokenException(APIException):
         return l10n('protected-route-fail')
 
 
+class SubscriptionRequiredException(APIException):
+    """Raise when the subscriber is signed in, but is not subscribed."""
+
+    id_code = 'SUBSCRIPTION_REQUIRED'
+    status_code = 403
+
+    def get_msg(self):
+        return l10n('subscription-required')
+
+
 class InvalidLinkException(APIException):
     """Raise when subscriber.verify_link fails"""
 

@@ -12,13 +12,17 @@ from sqlalchemy.orm import Session
 from starlette_context import context
 
 from ..controller.apis.accounts_client import AccountsClient
-from ..controller.apis.oidc_client import OIDCClient
+from ..controller.apis.oidc_client import OIDCClient, is_subscribed
 from ..database import repo, models
 from ..defines import AuthScheme, REDIS_OIDC_TOKEN_KEY
 from ..middleware.l10n import L10n, get_fluent, match_locale
 from ..dependencies.database import get_db, get_redis
 from ..exceptions import validation
-from ..exceptions.validation import InvalidTokenException, InvalidPermissionLevelException
+from ..exceptions.validation import (
+    InvalidTokenException,
+    InvalidPermissionLevelException,
+    SubscriptionRequiredException,
+)
 from ..utils import encrypt, decrypt, get_expiry_time_with_grace_period
 
 
@@ -87,6 +91,10 @@ def get_user_from_oidc_token_introspection(db, token: str, redis_instance, reque
     # Still nothing? Error out.
     if not token_data:
         raise InvalidTokenException()
+
+    # This is raised before the cache write below, so a refused token is never cached.
+    if not is_subscribed(token_data):
+        raise SubscriptionRequiredException()
 
     subscriber = repo.external_connection.get_subscriber_by_oidc_id(db, token_data.get('sub'))
     if not subscriber:
