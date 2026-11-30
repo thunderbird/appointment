@@ -23,17 +23,25 @@
 # and headers, not the real bundle.
 #
 # Usage: frontend/docker/test-nginx-config.sh
-# Env:   NGINX_IMAGE (default docker.io/library/nginx:stable), PORT (default 18150)
+# Env:   NGINX_IMAGE (default: the last FROM image in frontend/deploy.dockerfile),
+#        PORT (default 18150)
 
 set -euo pipefail
 
-NGINX_IMAGE="${NGINX_IMAGE:-docker.io/library/nginx:stable}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+DOCKERFILE="${SCRIPT_DIR}/../deploy.dockerfile"
+
+# Default to the exact base image the deploy image's final (runtime) stage is
+# built FROM, so a base bump is tested by this script in the same PR.
+if [ -z "${NGINX_IMAGE:-}" ]; then
+  NGINX_IMAGE="$(awk 'toupper($1) == "FROM" { img = $2 } END { print img }' "$DOCKERFILE")"
+  [ -n "$NGINX_IMAGE" ] || { echo "FATAL: no FROM image in $DOCKERFILE"; exit 1; }
+fi
 PORT="${PORT:-18150}"
 NAME="appt-nginx-conftest-$$"
 
 if command -v podman >/dev/null 2>&1; then ENGINE=podman; else ENGINE=docker; fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONF_SRC="${SCRIPT_DIR}/etc/nginx/conf.d/appointments.conf"
 [ -f "$CONF_SRC" ] || { echo "FATAL: conf not found at $CONF_SRC"; exit 1; }
 
@@ -84,6 +92,9 @@ printf 'https://example.invalid/\n' > "$TMP/html/sitemap.txt"
   -v "$TMP/conf:/etc/nginx/conf.d:z" \
   -v "$TMP/html:/usr/share/nginx/html:ro,z" \
   "$NGINX_IMAGE" >/dev/null
+
+echo "== image: $NGINX_IMAGE =="
+"$ENGINE" exec "$NAME" nginx -v
 
 echo "== nginx -t =="
 "$ENGINE" exec "$NAME" nginx -t
