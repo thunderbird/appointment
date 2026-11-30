@@ -1,4 +1,8 @@
-FROM nginx:stable
+# nginx stable line, pinned by tag and multi-arch index digest so every build of
+# a given commit gets the same base. Bump both together (docker buildx imagetools
+# inspect docker.io/library/nginx:<version>). test-nginx-config.sh reads this
+# line, so the CI config test always runs against the shipped base.
+FROM docker.io/library/nginx:1.30.8@sha256:755983e0e0e568e4c86297cc91485d7a6f9fb73e42d8a19cdba3eac9e8b8cfc9
 
 # Copy over files
 COPY . /build/frontend
@@ -28,7 +32,7 @@ RUN cd /build/frontend && pnpm run build
 RUN rm /etc/nginx/conf.d/default.conf
 COPY docker/etc/nginx/conf.d/appointments.conf /etc/nginx/conf.d/default.conf
 
-# Runtime config generator: nginx:stable runs /docker-entrypoint.d/*.sh at startup,
+# Runtime config generator: the nginx image runs /docker-entrypoint.d/*.sh at startup,
 # writing an env-specific /usr/share/nginx/html/config.js from APP_* env vars.
 COPY docker/docker-entrypoint.d/40-appointment-config.sh /docker-entrypoint.d/40-appointment-config.sh
 RUN chmod +x /docker-entrypoint.d/40-appointment-config.sh
