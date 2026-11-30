@@ -1,8 +1,9 @@
-# nginx stable line, pinned by tag and multi-arch index digest so every build of
-# a given commit gets the same base. Bump both together (docker buildx imagetools
-# inspect docker.io/library/nginx:<version>). test-nginx-config.sh reads this
-# line, so the CI config test always runs against the shipped base.
-FROM docker.io/library/nginx:1.30.8@sha256:755983e0e0e568e4c86297cc91485d7a6f9fb73e42d8a19cdba3eac9e8b8cfc9
+# nginx stable line, pinned to a release so the version is visible here and
+# rebuilds still pick up Docker Hub's Debian refreshes of the same tag. Bump it
+# for each nginx stable security release (https://nginx.org/en/security_advisories.html).
+# test-nginx-config.sh reads this line, so the CI config test runs against the
+# base that ships.
+FROM docker.io/library/nginx:1.30.8
 
 # Copy over files
 COPY . /build/frontend
