@@ -60,6 +60,7 @@ class BookingStatus(enum.Enum):
     declined = 4  # booking slot was declined
     cancelled = 5  # booking slot was cancelled
     modified = 6  # booking slot was modified
+    expired = 7  # booking request expired undecided (booking token lapsed)
 
 
 class LocationType(enum.Enum):

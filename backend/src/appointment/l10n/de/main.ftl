@@ -42,6 +42,7 @@ calendar-sync-fail = Bei der Synchronisierung von Kalendern ist ein Fehler aufge
 calendar-not-active = Der Kalender ist nicht verbunden.
 slot-not-found = Es gibt keine freien Zeitfenster zu buchen.
 slot-already-taken = Das gewählte Zeitfenster ist nicht mehr verfügbar. Bitte erneut versuchen.
+slot-expired = Diese Buchungsanfrage ist abgelaufen. Bitte stelle eine neue Anfrage, wenn du den Termin weiterhin benötigst.
 slot-invalid-email = Die angegebene E-Mail-Adresse war nicht gültig. Bitte erneut versuchen.
 not-in-allow-list = Deine E-Mail-Adresse ist nicht in der Liste erlaubter Adressen enthalten.
 schedule-availability-invalid = Die benutzerdefinierte Verfügbarkeit ist nicht gültig. Bitte alle eingegebenen Zeiten prüfen. 

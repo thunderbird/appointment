@@ -602,6 +602,21 @@ def decide_on_schedule_availability_slot(
 
     # get slot and check if slot exists and is not booked yet and token is the same
     slot = repo.slot.get(db, data.slot_id)
+
+    # A request whose decision window has lapsed is expired — whether the
+    # expiry consumer has already transitioned it or not. Answer 410 so a
+    # lapsed request isn't reported as simply "not found".
+    if slot and repo.schedule.has_slot(db, schedule.id, slot.id):
+        if slot.booking_status == BookingStatus.expired:
+            raise validation.SlotExpiredException()
+        if (
+            slot.booking_status == BookingStatus.requested
+            and slot.booking_tkn == data.slot_token
+            and slot.booking_expires_at
+            and slot.booking_expires_at < datetime.now()
+        ):
+            raise validation.SlotExpiredException()
+
     if (
         not slot
         or not repo.schedule.has_slot(db, schedule.id, slot.id)
@@ -640,7 +655,9 @@ def handle_schedule_availability_decision(
 
     use_google_invite = calendar.provider == CalendarProvider.google and os.getenv('GOOGLE_INVITE_ENABLED') == 'True'
 
-    # TODO: Check booking expiration date
+    # Booking expiration is enforced by the decision endpoint (expired
+    # requests are refused with SLOT_EXPIRED) and by the periodic expiry
+    # consumer, which deletes the remote hold and marks the slot expired.
     # check if request was denied
     if confirmed is False:
         # For non-Google calendars, send branded rejection email to the bookee.

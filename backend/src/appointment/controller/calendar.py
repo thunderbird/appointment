@@ -44,7 +44,13 @@ from ..controller.mailer import Attachment
 from ..exceptions.calendar import TestConnectionFailed, RemoteCalendarAuthenticationError
 from ..exceptions.validation import RemoteCalendarConnectionError
 from ..l10n import l10n
-from ..tasks.emails import send_invite_email, send_pending_email, send_rejection_email, send_cancel_email
+from ..tasks.emails import (
+    send_invite_email,
+    send_pending_email,
+    send_rejection_email,
+    send_cancel_email,
+    send_hold_expired_booker_email,
+)
 
 
 class RemoteEventState(Enum):
@@ -949,6 +955,48 @@ class Tools:
         # Send mail
         background_tasks.add_task(
             send_rejection_email,
+            organizer.name,
+            owner_email=organizer.email,
+            attendee_email=attendee.email,
+            schedule_name=schedule_name,
+            date=date,
+            duration=slot.duration,
+            to=attendee.email,
+            attachment=ics_file,
+            lang=lang,
+        )
+
+    def send_expired_vevent(
+        self,
+        background_tasks: BackgroundTasks,
+        appointment: models.Appointment,
+        slot: schemas.Slot,
+        organizer: schemas.Subscriber,
+        attendee: schemas.AttendeeBase,
+        schedule_name: str,
+    ):
+        """send a booking-expired email to attendee with .ics file attached"""
+        ics_file = Attachment(
+            mime=('text', 'calendar'),
+            filename='AppointmentInvite.ics',
+            data=self.create_vevent(appointment, slot, organizer, RemoteEventState.CANCELLED.value),
+        )
+        if attendee.timezone is None:
+            attendee.timezone = 'UTC'
+
+        try:
+            tz = ZoneInfo(attendee.timezone)
+        except (ZoneInfoNotFoundError, KeyError, ValueError):
+            tz = timezone.utc
+
+        date = slot.start.replace(tzinfo=timezone.utc).astimezone(tz)
+
+        # Emails to attendee should be sent in the attendee's language if available
+        lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
+
+        # Send mail
+        background_tasks.add_task(
+            send_hold_expired_booker_email,
             organizer.name,
             owner_email=organizer.email,
             attendee_email=attendee.email,

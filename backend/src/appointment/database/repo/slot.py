@@ -68,6 +68,43 @@ def exists_on_schedule(db: Session, slot: schemas.SlotBase, schedule_id: int):
     return db_slot is not None
 
 
+def get_expired_holds(db: Session, now) -> list[models.Slot]:
+    """retrieve all slots whose booking request expired undecided
+
+    A hold is a slot still waiting for the owner's decision
+    (booking_status == requested) whose decision window
+    (booking_expires_at) has passed. Confirmed bookings are never
+    returned.
+    """
+    return (
+        db.query(models.Slot)
+        .filter(models.Slot.booking_status == models.BookingStatus.requested)
+        .filter(models.Slot.booking_expires_at.isnot(None))
+        .filter(models.Slot.booking_expires_at < now)
+        .all()
+    )
+
+
+def expire(db: Session, slot_id: int) -> models.Slot | None:
+    """Mark a requested slot as expired, clearing its booking token.
+
+    Only transitions slots that are still undecided (requested); the
+    caller is responsible for deleting the remote hold event first, so
+    the database state never claims an expiry the calendar doesn't
+    reflect.
+    """
+    db_slot = get(db, slot_id)
+    if not db_slot or db_slot.booking_status != models.BookingStatus.requested:
+        return None
+
+    db_slot.booking_status = models.BookingStatus.expired
+    db_slot.booking_tkn = None
+    db_slot.booking_expires_at = None
+    db.commit()
+    db.refresh(db_slot)
+    return db_slot
+
+
 def book(db: Session, slot_id: int) -> models.Slot | None:
     """update booking status for slot of given id"""
     db_slot = get(db, slot_id)

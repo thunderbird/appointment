@@ -658,3 +658,121 @@ class NewBookingMail(BaseBookingMail):
             calendar_icon_cid=self._attachments()[1].filename,
             clock_icon_cid=self._attachments()[2].filename,
         )
+
+
+class HoldExpiredMail(BaseBookingMail):
+    def __init__(self, name, email, date, duration, schedule_name, *args, **kwargs):
+        """Init Mailer with hold-expired specific defaults
+        To: Event owner — a booking request lapsed without a decision
+        """
+        self.schedule_name = schedule_name
+        default_kwargs = {'subject': l10n('hold-expired-subject', {'name': name}, lang=kwargs.get('lang'))}
+        super().__init__(name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs)
+
+    def text(self):
+        return l10n(
+            'hold-expired-plain',
+            {
+                'name': self.name,
+                'email': self.email,
+                'date': self.date,
+            },
+            lang=self.lang,
+        )
+
+    def html(self):
+        return get_template('hold_expired.jinja2').render(
+            name=self.name,
+            email=self.email,
+            time_range=self.time_range,
+            timezone=self.timezone,
+            day=self.day,
+            duration=self.duration,
+            schedule_name=self.schedule_name,
+            lang=self.lang,
+            # Image cids
+            tbpro_logo_cid=self._attachments()[0].filename,
+            calendar_icon_cid=self._attachments()[1].filename,
+            clock_icon_cid=self._attachments()[2].filename,
+        )
+
+
+class HoldExpiredBookerMail(Mailer):
+    def __init__(self, owner_name, owner_email, attendee_email, schedule_name, date, duration, *args, **kwargs):
+        """Init Mailer with hold-expired specific defaults
+        To: Bookee — their booking request lapsed without a decision
+        Reply-To: Event owner
+        """
+        self.owner_name = owner_name
+        self.owner_email = owner_email
+        self.attendee_email = attendee_email
+        self.schedule_name = schedule_name
+        self.date = date
+        self.duration = duration
+        default_kwargs = {'subject': l10n('expired-mail-subject', lang=kwargs.get('lang'))}
+        super().__init__(*args, **default_kwargs, **kwargs)
+        self.method = 'CANCEL'
+
+        # Localize date and time
+        self.time_format = l10n('time-format', lang=self.lang)
+        if self.time_format == 'time-format':
+            self.time_format = '%I:%M %p'
+
+        date_end = self.date + datetime.timedelta(minutes=self.duration)
+        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
+        self.timezone = ''
+        if self.date.tzinfo:
+            self.timezone = f'({date.strftime("%Z")})'
+        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+
+    def _attachments(self):
+        """Icons for the message body"""
+        path = os.path.join(BASE_PATH, 'templates/assets/img/icons')
+
+        with open(f'{path}/clock.png', 'rb') as fh:
+            clock_icon = fh.read()
+        with open(f'{path}/check-circle-error.png', 'rb') as fh:
+            error_icon = fh.read()
+
+        return [
+            *super()._attachments(),
+            Attachment(
+                mime=('image', 'png'),
+                filename='clock.png',
+                data=clock_icon,
+            ),
+            Attachment(
+                mime=('image', 'png'),
+                filename='check-circle-error.png',
+                data=error_icon,
+            ),
+        ]
+
+    def text(self):
+        return l10n(
+            'expired-mail-plain',
+            {
+                'owner_name': self.owner_name,
+                'day': self.day,
+                'time_range': self.time_range,
+                'timezone': self.timezone,
+            },
+            lang=self.lang,
+        )
+
+    def html(self):
+        return get_template('hold_expired_booker.jinja2').render(
+            owner_name=self.owner_name,
+            owner_email=self.owner_email,
+            attendee_email=self.attendee_email,
+            schedule_name=self.schedule_name,
+            day=self.day,
+            start_time=self.date.strftime(self.time_format),
+            timezone=self.timezone,
+            duration=self.duration,
+            lang=self.lang,
+            # Image cids
+            tbpro_logo_cid=self._attachments()[0].filename,
+            clock_icon_cid=self._attachments()[2].filename,
+            triangle_icon_cid=self._attachments()[3].filename,
+        )

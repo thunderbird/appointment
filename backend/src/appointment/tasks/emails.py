@@ -12,6 +12,8 @@ from appointment.controller.mailer import (
     RejectionMail,
     NewBookingMail,
     CancelMail,
+    HoldExpiredMail,
+    HoldExpiredBookerMail,
 )
 from appointment.defines import APP_ENV_DEV
 
@@ -158,6 +160,44 @@ def send_rejection_email(owner_name, owner_email, attendee_email, schedule_name,
 def send_zoom_meeting_failed_email(to, appointment_title, lang):
     try:
         mail = ZoomMeetingFailedMail(to=to, appointment_title=appointment_title, lang=lang)
+        mail.send()
+    except Exception as e:
+        if os.getenv('APP_ENV') == APP_ENV_DEV:
+            logging.error('[tasks.emails] An exception has occurred: ', e)
+            traceback.print_exc()
+        if os.getenv('SENTRY_DSN'):
+            sentry_sdk.capture_exception(e)
+
+
+def send_hold_expired_email(name, email, date, duration, to, schedule_name, lang):
+    # send notice mail to owner: a booking request expired undecided
+    try:
+        mail = HoldExpiredMail(name, email, date, duration, schedule_name, to=to, lang=lang)
+        mail.send()
+    except Exception as e:
+        if os.getenv('APP_ENV') == APP_ENV_DEV:
+            logging.error('[tasks.emails] An exception has occurred: ', e)
+            traceback.print_exc()
+        if os.getenv('SENTRY_DSN'):
+            sentry_sdk.capture_exception(e)
+
+
+def send_hold_expired_booker_email(
+    owner_name, owner_email, attendee_email, schedule_name, date, duration, to, attachment, lang
+):
+    # send notice mail to booker: their booking request expired undecided
+    try:
+        mail = HoldExpiredBookerMail(
+            owner_name=owner_name,
+            owner_email=owner_email,
+            attendee_email=attendee_email,
+            schedule_name=schedule_name,
+            date=date,
+            duration=duration,
+            to=to,
+            attachments=[attachment],
+            lang=lang,
+        )
         mail.send()
     except Exception as e:
         if os.getenv('APP_ENV') == APP_ENV_DEV:

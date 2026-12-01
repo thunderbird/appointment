@@ -136,6 +136,35 @@ reject-mail-html-badge = Abgelehnt
 reject-mail-plain = { $owner_name } hat deine Buchungsanfrage für { $day } um { $time_range } { $timezone } abgelehnt.
                     {-brand-footer}
 
+## Expired Appointment
+
+# Owner notice: a booking request lapsed without a decision
+hold-expired-subject = Eine Buchungsanfrage von { $name } ist unentschieden abgelaufen
+# Variables:
+# $name (String) - Name of the person requesting the booking
+# $email (String) - Email of the person requesting the booking
+# $date (String) - Date of the requested appointment
+hold-expired-plain = { $name } ({ $email }) hat { $date } angefragt, aber die Anfrage ist ohne Entscheidung abgelaufen. Das reservierte Zeitfenster wurde freigegeben.
+hold-expired-html-heading-name = { $name }
+hold-expired-html-heading-email = ({ $email })
+hold-expired-html-heading-text = hat Zeit in { $schedule_name } angefragt, aber die Anfrage ist ohne Entscheidung abgelaufen:
+hold-expired-html-time = { $duration } Min.
+
+# Booker notice: their booking request lapsed without a decision
+expired-mail-subject = Buchungsanfrage abgelaufen
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+# $owner_email (String) - Email of the person who owns the schedule
+expired-mail-html-heading = Die folgende Buchungsanfrage ist ABGELAUFEN, bevor { $owner_name } ({ $owner_email }) darüber entscheiden konnte.
+expired-mail-html-badge = Abgelaufen
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+# $day (String) - Localized date of the requested appointment
+# $time_range (String) - Time range of the requested appointment (e.g. "14:00 - 14:30")
+# $timezone (String) - Timezone abbreviation (e.g. "(CET)")
+expired-mail-plain = Deine Buchungsanfrage für { $day } um { $time_range } { $timezone } ist abgelaufen, bevor { $owner_name } darüber entscheiden konnte. Das reservierte Zeitfenster wurde freigegeben; bitte stelle eine neue Anfrage, wenn du den Termin weiterhin benötigst.
+                    {-brand-footer}
+
 ## Pending Appointment
 
 pending-mail-subject = Deine Buchungsanfrage wartet auf Bestätigung
