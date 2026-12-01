@@ -30,7 +30,7 @@ from ..dependencies.zoom import get_zoom_client
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from ..defines import FALLBACK_LOCALE
+from ..defines import DATEFMT, FALLBACK_LOCALE
 from ..exceptions import validation
 from ..exceptions.calendar import EventNotCreatedException, EventNotDeletedException
 from ..exceptions.misc import UnexpectedBehaviourWarning
@@ -162,6 +162,68 @@ def create_calendar_schedule(
 def read_schedules(db: Session = Depends(get_db), subscriber: Subscriber = Depends(get_subscriber)):
     """Gets all of the available schedules for the logged in subscriber"""
     return repo.schedule.get_by_subscriber(db, subscriber_id=subscriber.id)
+
+
+@router.get('/availability_for_day', response_model=list[schemas.SlotOut], tags=['no-cache'])
+def read_schedule_availability_for_day(
+    date: str,
+    db: Session = Depends(get_db),
+    subscriber: Subscriber = Depends(get_subscriber),
+    redis=Depends(get_redis),
+    google_client: GoogleClient = Depends(get_google_client),
+):
+    """Returns the subscriber's available slots for a single day.
+
+    Used by the bookings view when modifying an appointment: the owner picks
+    the new time from the same availability that bookers see. Like the public
+    availability flow, only the first schedule is processed for now.
+    """
+    try:
+        day = datetime.strptime(date, DATEFMT)
+    except ValueError:
+        raise validation.SlotNotFoundException()
+
+    # Raise a schedule not found exception if the schedule owner does not have a timezone set.
+    if subscriber.timezone is None:
+        raise validation.ScheduleNotFoundException()
+
+    schedules = repo.schedule.get_by_subscriber(db, subscriber_id=subscriber.id)
+
+    try:
+        schedule = schedules[0]  # for now we only process the first existing schedule
+    except IndexError:
+        raise validation.ScheduleNotActive()
+
+    # check if schedule is enabled
+    if not schedule.active:
+        raise validation.ScheduleNotActive()
+
+    # check if calendar is connected, if its not then its a schedule not active error
+    if not schedule.calendar or not schedule.calendar.connected:
+        raise validation.ScheduleNotActive()
+
+    calendars = repo.calendar.get_by_subscriber(db, subscriber.id, False)
+
+    if not calendars or len(calendars) == 0:
+        raise validation.CalendarNotFoundException()
+
+    # calculate theoretically possible slots from schedule config for that day
+    available_slots = Tools.available_slots_from_schedule(schedule, day)
+
+    # get all events from all connected calendars in scheduled date range
+    try:
+        existing_slots = Tools.existing_events_for_schedule(schedule, calendars, subscriber, google_client, db, redis)
+    except Exception:
+        raise RemoteCalendarConnectionError()
+
+    actual_slots = Tools.events_roll_up_difference(available_slots, existing_slots)
+
+    # Only return the slots that are actually free
+    free_slots = [slot for slot in actual_slots if slot.booking_status == models.BookingStatus.none]
+
+    # Transform free slots (SlotBase) to SlotOut objects
+    # To filter out sensitive fields like meeting_link_id / meeting_link_url
+    return [schemas.SlotOut(**slot.model_dump(), id=getattr(slot, 'id', None)) for slot in free_slots]
 
 
 @router.get('/{id}', response_model=schemas.Schedule)
