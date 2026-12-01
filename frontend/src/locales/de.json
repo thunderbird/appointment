@@ -290,6 +290,7 @@
     "day": "Tag",
     "deactivateSchedule": "Zeitplan deaktivieren",
     "declined": "Abgelehnt",
+    "expired": "Abgelaufen",
     "default": "Standard",
     "defaultFont": "Standard Schriftart",
     "defaultTimeZone": "Standard Zeitzone",
