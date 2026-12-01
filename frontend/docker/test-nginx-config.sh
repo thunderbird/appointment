@@ -18,22 +18,18 @@
 # WRONG OR LEAKED `Cache-Control` value on a path that still returns 200. Those
 # promote green -- that is what this script exists to catch.
 #
-# Runs the shipped conf in the deploy image's nginx base over a SYNTHETIC dist
-# tree (no npm build, no registry auth, no AWS creds -- ~20s). It tests location
-# matching and headers, not the real bundle.
+# Runs the shipped conf in a stock nginx image over a SYNTHETIC dist tree (no
+# npm build, no registry auth, no AWS creds -- ~20s). It tests location matching
+# and headers, not the real bundle.
 #
 # Usage: frontend/docker/test-nginx-config.sh
-# Env:   NGINX_IMAGE (default: the last FROM image in frontend/deploy.dockerfile),
-#        PORT (default 18150)
+# Env:   NGINX_IMAGE (default: last FROM in deploy.dockerfile), PORT (default 18150)
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DOCKERFILE="${SCRIPT_DIR}/../deploy.dockerfile"
 
-# Default to the exact base image the deploy image's final (runtime) stage is
-# built FROM, so a base bump is tested by this script in the same PR.
-# Skips FROM flags such as --platform and tolerates CRLF line endings.
 if [[ -z "${NGINX_IMAGE:-}" ]]; then
   NGINX_IMAGE="$(awk '{ sub(/\r$/, "") }
     toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { img = $i; break } }

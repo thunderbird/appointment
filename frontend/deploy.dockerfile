@@ -1,8 +1,3 @@
-# nginx stable line, pinned to a release so the version is visible here and
-# rebuilds still pick up Docker Hub's Debian refreshes of the same tag. Bump it
-# for each nginx stable security release (https://nginx.org/en/security_advisories.html).
-# test-nginx-config.sh reads this line, so the CI config test runs against the
-# base that ships.
 FROM docker.io/library/nginx:1.30.8
 
 # Copy over files
