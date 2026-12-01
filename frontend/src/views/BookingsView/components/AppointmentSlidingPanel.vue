@@ -104,15 +104,12 @@ const moveToCancelAppointmentStep = () => {
   panelStep.value = APPOINTMENT_SLIDING_PANEL_STEPS.CANCEL;
 };
 
-// Commented out for now since we are still scoping the modify feature
-// Do not delete this!
-//
-// const moveToModifyAppointmentStep = () => {
-//   appointmentTitle.value = props.appointment?.title || '';
-//   modifyFormData.value = { notes: '' };
+const moveToModifyAppointmentStep = () => {
+  appointmentTitle.value = props.appointment?.title || '';
+  modifyFormData.value = { notes: '' };
 
-//   panelStep.value = APPOINTMENT_SLIDING_PANEL_STEPS.MODIFY
-// }
+  panelStep.value = APPOINTMENT_SLIDING_PANEL_STEPS.MODIFY;
+};
 
 const modifyAppointmentStepSaveClicked = () => {
   modifyPanelRef.value?.handleModifyFormSubmit();
@@ -192,7 +189,24 @@ defineExpose({
 
     <!-- CTA buttons for APPOINTMENT_SLIDING_PANEL_STEPS.DETAILS -->
     <template #cta v-if="panelStep === APPOINTMENT_SLIDING_PANEL_STEPS.DETAILS">
-      <div v-if="(status === BookingStatus.Booked && !isPast) || status === BookingStatus.Modified" class="cta-single">
+      <div v-if="status === BookingStatus.Booked && !isPast" class="cta-dual">
+        <primary-button
+          class="btn-confirm"
+          data-testid="appointment-modal-modify-btn"
+          @click="moveToModifyAppointmentStep()"
+          :title="t('label.modifyBooking')"
+        >
+          {{ t('label.modifyBooking') }}
+        </primary-button>
+        <danger-button
+          data-testid="appointment-modal-cancel-btn"
+          @click="moveToCancelAppointmentStep()"
+          :title="t('label.cancel')"
+        >
+          {{ t('label.cancelBooking') }}
+        </danger-button>
+      </div>
+      <div v-else-if="status === BookingStatus.Modified" class="cta-single">
         <danger-button
           data-testid="appointment-modal-cancel-btn"
           @click="moveToCancelAppointmentStep()"
