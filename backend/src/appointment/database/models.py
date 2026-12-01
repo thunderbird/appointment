@@ -312,6 +312,11 @@ class Slot(Base):
     booking_expires_at = Column(DateTime)
     booking_status = Column(Enum(BookingStatus), default=BookingStatus.none)
 
+    # original start of the slot while a modification is awaiting the booker's
+    # decision (booking_status == modified); used to revert the slot if the
+    # modification expires undecided, cleared once the modification resolves
+    modified_from_start = Column(DateTime)
+
     appointment: Mapped[Appointment] = relationship('Appointment', back_populates='slots', lazy='joined')
     schedule: Mapped['Schedule'] = relationship('Schedule', back_populates='slots')
 
