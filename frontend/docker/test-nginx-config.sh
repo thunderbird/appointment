@@ -31,7 +31,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DOCKERFILE="${SCRIPT_DIR}/../deploy.dockerfile"
 
 if [[ -z "${NGINX_IMAGE:-}" ]]; then
-  NGINX_IMAGE="$(awk '{ sub(/\r$/, "") }
+  NGINX_IMAGE="$(awk '{ sub(/\r$/, ""); cont = prev; prev = /\\$/ } cont { next }
     toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { img = $i; break } }
     END { print img }' "$DOCKERFILE")"
   [[ -n "$NGINX_IMAGE" ]] || { echo "FATAL: no FROM image in $DOCKERFILE"; exit 1; }

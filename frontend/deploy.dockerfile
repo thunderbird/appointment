@@ -1,4 +1,4 @@
-FROM docker.io/library/nginx:1.30.8
+FROM docker.io/library/nginx:1.30
 
 # Copy over files
 COPY . /build/frontend
