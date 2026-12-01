@@ -6,6 +6,8 @@ from starlette_context import request_cycle_context
 
 from appointment.controller.mailer import (
     CancelMail,
+    ModifyDecisionMail,
+    ModifyMail,
     ConfirmationMail,
     RejectionMail,
     ZoomMeetingFailedMail,
@@ -311,3 +313,56 @@ class TestMailer:
             text = new_booking_mail.text()
             assert 'has just booked' in text
             assert 'hat soeben' not in text
+
+    def test_modify(self, faker, with_l10n):
+        confirm_url = 'https://example.org/confirm-new-time'
+        cancel_url = 'https://example.org/cancel-booking'
+        fake_email = 'to@example.org'
+        old_date = datetime.datetime(2026, 12, 7, 10, 0, tzinfo=datetime.timezone.utc)
+        new_date = datetime.datetime(2026, 12, 7, 12, 0, tzinfo=datetime.timezone.utc)
+        notes = 'We need to move this.'
+
+        mailer = ModifyMail(
+            confirm_url,
+            cancel_url,
+            'The Owner',
+            'owner@example.org',
+            'test schedule',
+            old_date,
+            notes,
+            date=new_date,
+            duration=30,
+            to=fake_email,
+            lang='en',
+        )
+        assert mailer.html()
+        assert mailer.text()
+        assert 'modified your booking' in mailer.subject
+
+        for idx, content in enumerate([mailer.text(), mailer.html()]):
+            fault = 'text' if idx == 0 else 'html'
+            assert confirm_url in content, fault
+            assert cancel_url in content, fault
+            assert notes in content, fault
+            assert 'The Owner' in content, fault
+
+    def test_modify_decision(self, faker, with_l10n):
+        fake_email = 'to@example.org'
+        now = datetime.datetime(2026, 12, 7, 12, 0, tzinfo=datetime.timezone.utc)
+        attendee = schemas.AttendeeBase(email=faker.email(), name=faker.name(), timezone='Europe/Berlin')
+
+        confirmed_mail = ModifyDecisionMail(
+            attendee.name, attendee.email, now, 30, 'test schedule', True, lang='en', to=fake_email
+        )
+        assert confirmed_mail.html()
+        assert confirmed_mail.text()
+        assert 'confirmed' in confirmed_mail.subject
+        assert 'has confirmed the new time' in confirmed_mail.text()
+
+        cancelled_mail = ModifyDecisionMail(
+            attendee.name, attendee.email, now, 30, 'test schedule', False, lang='en', to=fake_email
+        )
+        assert cancelled_mail.html()
+        assert cancelled_mail.text()
+        assert 'cancelled' in cancelled_mail.subject
+        assert 'has cancelled their booking' in cancelled_mail.text()
