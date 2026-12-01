@@ -422,9 +422,7 @@ class ModifyMail(BaseBookingMail):
         # localized in BaseBookingMail
         self.old_date = old_date
         old_date_end = old_date + datetime.timedelta(minutes=self.duration)
-        self.old_time_range = ' - '.join(
-            [old_date.strftime(self.time_format), old_date_end.strftime(self.time_format)]
-        )
+        self.old_time_range = ' - '.join([old_date.strftime(self.time_format), old_date_end.strftime(self.time_format)])
         self.old_day = format_date(old_date, format='full', locale=self.lang or FALLBACK_LOCALE)
 
     def _attachments(self):
@@ -772,14 +770,10 @@ class ModifyDecisionMail(BaseBookingMail):
             'modify-decision-mail-subject-confirmed' if confirmed else 'modify-decision-mail-subject-cancelled'
         )
         default_kwargs = {'subject': l10n(subject_key, {'name': name}, lang=kwargs.get('lang'))}
-        super().__init__(
-            name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs
-        )
+        super().__init__(name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs)
 
     def text(self):
-        plain_key = (
-            'modify-decision-mail-plain-confirmed' if self.confirmed else 'modify-decision-mail-plain-cancelled'
-        )
+        plain_key = 'modify-decision-mail-plain-confirmed' if self.confirmed else 'modify-decision-mail-plain-cancelled'
         return l10n(
             plain_key,
             {

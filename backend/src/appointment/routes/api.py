@@ -552,9 +552,7 @@ def modify_my_appointment(
     con.bust_cached_events(True)
     if schedule is not None:
         calendars = repo.calendar.get_by_subscriber(db, subscriber.id, False)
-        existing_events = Tools.existing_events_for_schedule(
-            schedule, calendars, subscriber, google_client, db, redis
-        )
+        existing_events = Tools.existing_events_for_schedule(schedule, calendars, subscriber, google_client, db, redis)
     else:
         existing_events = con.list_events(
             (appointment_data.start - timedelta(days=1)).strftime(DATEFMT),

@@ -1,5 +1,4 @@
 import icalendar
-import pytest
 import dateutil.parser
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timedelta

@@ -1956,9 +1956,9 @@ def _setup_booked_booking(
 
 
 def _modify_payload(slot_id, new_start, title='Modified Appointment', notes='We need to move this.'):
-    return schemas.AppointmentModifyRequest(
-        title=title, slot_id=slot_id, start=new_start, notes=notes
-    ).model_dump(mode='json')
+    return schemas.AppointmentModifyRequest(title=title, slot_id=slot_id, start=new_start, notes=notes).model_dump(
+        mode='json'
+    )
 
 
 class TestModifyAppointment:
@@ -2002,7 +2002,7 @@ class TestModifyAppointment:
         )
 
         response = with_client.put(
-            f"/apmt/{ids['appointment_id']}/modify",
+            f'/apmt/{ids["appointment_id"]}/modify',
             json=_modify_payload(ids['slot_id'], new_start),
             headers=auth_headers,
         )
@@ -2044,9 +2044,7 @@ class TestModifyAppointment:
         )
 
         # Another booked slot on the same schedule already occupies the target time
-        other_appointment = make_appointment(
-            ids['calendar_id'], status=models.AppointmentStatus.closed, slots=[]
-        )
+        other_appointment = make_appointment(ids['calendar_id'], status=models.AppointmentStatus.closed, slots=[])
         other_slot = make_appointment_slot(
             appointment_id=other_appointment.id,
             start=new_start.replace(tzinfo=None),
@@ -2060,7 +2058,7 @@ class TestModifyAppointment:
             db.commit()
 
         response = with_client.put(
-            f"/apmt/{ids['appointment_id']}/modify",
+            f'/apmt/{ids["appointment_id"]}/modify',
             json=_modify_payload(ids['slot_id'], new_start),
             headers=auth_headers,
         )
@@ -2112,7 +2110,7 @@ class TestModifyAppointment:
         )
 
         response = with_client.put(
-            f"/apmt/{ids['appointment_id']}/modify",
+            f'/apmt/{ids["appointment_id"]}/modify',
             json=_modify_payload(ids['slot_id'], new_start),
             headers=auth_headers,
         )
@@ -2196,9 +2194,7 @@ class TestModifyAppointment:
         other_calendar = make_caldav_calendar(other.id, connected=True)
         other_appointment = make_appointment(other_calendar.id)
         with with_db() as db:
-            other_slot_id = (
-                db.query(models.Slot).filter(models.Slot.appointment_id == other_appointment.id).first().id
-            )
+            other_slot_id = db.query(models.Slot).filter(models.Slot.appointment_id == other_appointment.id).first().id
 
         response = with_client.put(
             f'/apmt/{other_appointment.id}/modify',
@@ -2256,7 +2252,7 @@ class TestDecideScheduleAvailabilityModify:
         )
 
         response = with_client.put(
-            f"/apmt/{ids['appointment_id']}/modify",
+            f'/apmt/{ids["appointment_id"]}/modify',
             json=_modify_payload(ids['slot_id'], new_start),
             headers=auth_headers,
         )
@@ -2270,9 +2266,7 @@ class TestDecideScheduleAvailabilityModify:
 
     @staticmethod
     def _decide_payload(slot_id, token, confirmed):
-        return schemas.AvailabilitySlotModify(
-            slot_id=slot_id, slot_token=token, confirmed=confirmed
-        ).model_dump()
+        return schemas.AvailabilitySlotModify(slot_id=slot_id, slot_token=token, confirmed=confirmed).model_dump()
 
     def test_confirm_modification_moves_remote_event(
         self,
