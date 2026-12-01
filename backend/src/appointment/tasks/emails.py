@@ -12,6 +12,8 @@ from appointment.controller.mailer import (
     RejectionMail,
     NewBookingMail,
     CancelMail,
+    ModifyMail,
+    ModifyDecisionMail,
 )
 from appointment.defines import APP_ENV_DEV
 
@@ -146,6 +148,56 @@ def send_rejection_email(owner_name, owner_email, attendee_email, schedule_name,
             attachments=[attachment],
             lang=lang,
         )
+        mail.send()
+    except Exception as e:
+        if os.getenv('APP_ENV') == APP_ENV_DEV:
+            logging.error('[tasks.emails] An exception has occurred: ', e)
+            traceback.print_exc()
+        if os.getenv('SENTRY_DSN'):
+            sentry_sdk.capture_exception(e)
+
+
+def send_modify_email(
+    confirm_url,
+    cancel_url,
+    owner_name,
+    owner_email,
+    schedule_name,
+    old_date,
+    date,
+    duration,
+    notes,
+    to,
+    lang,
+):
+    # send modification mail to booker, asking them to confirm or cancel
+    try:
+        mail = ModifyMail(
+            confirm_url,
+            cancel_url,
+            owner_name,
+            owner_email,
+            schedule_name,
+            old_date,
+            notes,
+            date=date,
+            duration=duration,
+            to=to,
+            lang=lang,
+        )
+        mail.send()
+    except Exception as e:
+        if os.getenv('APP_ENV') == APP_ENV_DEV:
+            logging.error('[tasks.emails] An exception has occurred: ', e)
+            traceback.print_exc()
+        if os.getenv('SENTRY_DSN'):
+            sentry_sdk.capture_exception(e)
+
+
+def send_modify_decision_email(name, email, date, duration, schedule_name, confirmed, to, lang):
+    # send notice mail to owner about the booker's modification decision
+    try:
+        mail = ModifyDecisionMail(name, email, date, duration, schedule_name, confirmed, to=to, lang=lang)
         mail.send()
     except Exception as e:
         if os.getenv('APP_ENV') == APP_ENV_DEV:

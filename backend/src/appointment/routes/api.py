@@ -21,7 +21,7 @@ from ..controller.apis.google_client import GoogleClient
 from ..controller.auth import signed_url_by_subscriber, schedule_slugs_by_subscriber, user_links_by_subscriber
 from ..database.models import Subscriber, CalendarProvider, MeetingLinkProviderType
 from ..database.schemas import ExternalConnection
-from ..defines import DEFAULT_CALENDAR_COLOUR
+from ..defines import DATEFMT, DEFAULT_CALENDAR_COLOUR, FALLBACK_LOCALE
 from ..dependencies.google import get_google_client
 from ..dependencies.zoom import get_zoom_client
 from ..dependencies.auth import get_subscriber
@@ -30,8 +30,33 @@ from ..exceptions import validation
 from ..exceptions.calendar import EventNotDeletedException
 from ..exceptions.validation import RemoteCalendarConnectionError, EventCouldNotBeDeleted
 from ..l10n import l10n
+from ..tasks.emails import send_modify_email
+from .schedule import get_remote_connection, is_this_a_valid_booking_time
+
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 router = APIRouter()
+
+
+def is_slots_own_event(event, slot) -> bool:
+    """Check whether a remote event is the given slot's own booking.
+
+    While a modification is undecided the booking's remote event still sits
+    at the slot's original time, so it must not count as a collision when
+    checking the proposed new time.
+    """
+    try:
+        start = event.start
+        end = event.end
+        if start.tzinfo is not None:
+            start = start.astimezone(timezone.utc).replace(tzinfo=None)
+        if end.tzinfo is not None:
+            end = end.astimezone(timezone.utc).replace(tzinfo=None)
+    except AttributeError:
+        return False
+
+    return start == slot.start and end == slot.start + timedelta(minutes=slot.duration)
 
 
 @router.get('/')
@@ -480,26 +505,116 @@ def public_appointment_serve_ics(slug: str, slot_id: int, db: Session = Depends(
 def modify_my_appointment(
     id: int,
     appointment_data: schemas.AppointmentModifyRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     subscriber: Subscriber = Depends(get_subscriber),
+    redis=Depends(get_redis),
+    google_client: GoogleClient = Depends(get_google_client),
 ):
-    # TODO: This endpoint shouldn't be used until the modify appointment
-    #       scoping has been done!
-    #       https://github.com/thunderbird/appointment/issues/1146
-    raise HTTPException(status_code=403)
+    """endpoint to modify an appointment
 
-    """endpoint to modify an appointment"""
+    Proposes a new title and start time for a booked slot. The change is
+    applied to the database right away (slot status becomes `modified`),
+    but the remote calendar event is only moved once the booker confirms
+    the modification via the link sent to them by email. The booker can
+    also cancel the booking instead; if they don't decide within a day,
+    the modification expires and the slot reverts to its original time.
+    """
     if not repo.appointment.exists(db, appointment_id=id):
         raise validation.AppointmentNotFoundException()
     if not repo.appointment.is_owned(db, appointment_id=id, subscriber_id=subscriber.id):
         raise validation.AppointmentNotAuthorizedException()
 
+    appointment = repo.appointment.get(db, id)
+    slot = repo.slot.get(db, appointment_data.slot_id)
+    if slot is None or slot.appointment_id != appointment.id:
+        raise validation.SlotNotFoundException()
+
+    # Only a booked slot can be modified, and only if there is a booker who
+    # can confirm or cancel the proposed modification.
+    if slot.booking_status != models.BookingStatus.booked or slot.attendee is None:
+        raise validation.SlotNotFoundException()
+
+    schedule = repo.schedule.get(db, schedule_id=slot.schedule_id) if slot.schedule_id else None
+    calendar = appointment.calendar
+
+    # Validate the proposed start time before changing anything
+    candidate = schemas.SlotBase(start=appointment_data.start, duration=slot.duration)
+    if schedule is not None:
+        if not is_this_a_valid_booking_time(schedule, candidate):
+            raise validation.SlotNotFoundException()
+        if repo.slot.exists_on_schedule(db, candidate, schedule.id, exclude_slot_id=slot.id):
+            raise validation.SlotAlreadyTakenException()
+
+    # Check the remote calendars for collisions, excluding this booking's own
+    # event, which still sits at the original time until the booker confirms.
+    con, _ = get_remote_connection(calendar, subscriber, db, redis, google_client)
+    con.bust_cached_events(True)
+    if schedule is not None:
+        calendars = repo.calendar.get_by_subscriber(db, subscriber.id, False)
+        existing_events = Tools.existing_events_for_schedule(
+            schedule, calendars, subscriber, google_client, db, redis
+        )
+    else:
+        existing_events = con.list_events(
+            (appointment_data.start - timedelta(days=1)).strftime(DATEFMT),
+            (appointment_data.start + timedelta(days=2)).strftime(DATEFMT),
+        )
+    existing_events = [event for event in existing_events if not is_slots_own_event(event, slot)]
+    collisions = Tools.events_roll_up_difference([candidate], existing_events)
+    # If we only have booked entries in this list then it means our slot is not available.
+    if all(evt.booking_status == models.BookingStatus.booked for evt in collisions):
+        raise validation.SlotAlreadyTakenException()
+
+    attendee = slot.attendee
+    old_start = slot.start
+
+    # Preserve the original start time and set a fresh decision token before
+    # applying the modification, so an undecided modification can be reverted.
+    token = models.random_slug()
+    repo.slot.update(
+        db,
+        slot.id,
+        schemas.SlotUpdate(
+            modified_from_start=old_start,
+            booking_tkn=token,
+            booking_expires_at=datetime.now() + timedelta(days=1),
+        ),
+    )
+
     modified_appointment = repo.appointment.update_title_and_slot(
         db=db, appointment_id=id, appointment_data=appointment_data
     )
 
-    # TODO: Send email to booker with link to confirm or cancel
-    #       use appointment_data.notes as the reason for the modification
+    # Send email to the booker with links to confirm the new time or cancel
+    # the booking; appointment_data.notes is the reason for the modification.
+    signed_url = signed_url_by_subscriber(subscriber)
+    url = f'{signed_url}/modify-confirm/{slot.id}/{token}'
+
+    lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
+    try:
+        tz = ZoneInfo(attendee.timezone) if attendee.timezone else timezone.utc
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        tz = timezone.utc
+
+    new_start = appointment_data.start
+    if new_start.tzinfo is None:
+        new_start = new_start.replace(tzinfo=timezone.utc)
+
+    background_tasks.add_task(
+        send_modify_email,
+        confirm_url=f'{url}/1',
+        cancel_url=f'{url}/0',
+        owner_name=subscriber.name,
+        owner_email=subscriber.email,
+        schedule_name=schedule.name if schedule else appointment.title,
+        old_date=old_start.replace(tzinfo=timezone.utc).astimezone(tz),
+        date=new_start.astimezone(tz),
+        duration=slot.duration,
+        notes=appointment_data.notes,
+        to=attendee.email,
+        lang=lang,
+    )
 
     return modified_appointment
 

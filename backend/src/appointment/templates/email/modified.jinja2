@@ -1,0 +1,103 @@
+{% extends "includes/base.jinja2" %}
+{# Helper vars #}
+{% set clock_icon_img = '<img style="display: block; width: 12px; height: 12px;" alt="" src="cid:%(cid)s" />'|format(cid=clock_icon_cid) %}
+{% set warning_icon_img = '<img style="display: inline-block; width: 16px; height: 16px; vertical-align: middle;" alt="" src="cid:%(cid)s" />'|format(cid=warning_icon_cid) %}
+{# Code begins! #}
+{% block introduction %}
+  <div style="color: {{ colour_text_base }}; font-size: 20px; font-weight: 600;">
+    {{ l10n('modify-mail-html-heading', {'owner_name': owner_name, 'owner_email': owner_email, 'schedule_name': schedule_name}, lang) }}
+  </div>
+{% endblock %}
+{% block information %}
+  <div style="
+    display: inline-block;
+    border: 1px solid {{ colour_warning_default }};
+    border-radius: 999px;
+    padding: 0 12px 0 4px;
+    margin-bottom: 12px;
+    background-color: {{ colour_warning_soft }};
+    color: {{ colour_icon_secondary }};
+    font-size: 11px;
+    line-height: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+  ">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle;"><tr>
+      <td style="vertical-align: middle;">{{ warning_icon_img|safe }}</td>
+      <td class="apmt-badge-text" style="vertical-align: middle; padding-left: 4px; white-space: nowrap; font-size: 11px; line-height: 12px; font-weight: 600; text-transform: uppercase; color: {{ colour_icon_secondary }};">{{ l10n('modify-mail-html-badge', lang=lang) }}</td>
+    </tr></table>
+  </div>
+  <div style="font-size: 20px; font-weight: 600; color: {{ colour_icon_secondary }}; margin-bottom: 4px;">
+    {{ schedule_name }}
+  </div>
+  <div style="color: {{ colour_icon_secondary }}; font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px;">
+    {{ l10n('modify-mail-html-previous-time', lang=lang) }}
+  </div>
+  <div style="margin-bottom: 12px; text-decoration: line-through;">
+    {{ old_day }} {{ old_start_time }} {{ timezone }}
+  </div>
+  <div style="color: {{ colour_icon_secondary }}; font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px;">
+    {{ l10n('modify-mail-html-new-time', lang=lang) }}
+  </div>
+  <div style="margin-bottom: 4px;">
+    {{ day }} {{ start_time }} {{ timezone }}
+  </div>
+  <div style="color: {{ colour_icon_secondary }}; font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 16px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle;"><tr>
+      <td style="vertical-align: middle;">{{ clock_icon_img|safe }}</td>
+      <td style="vertical-align: middle; padding-left: 3px; white-space: nowrap; font-size: 10px; line-height: 12px; font-weight: 700; text-transform: uppercase; color: {{ colour_icon_secondary }};">{{ l10n('mail-html-time', {'duration': duration}, lang) }}</td>
+    </tr></table>
+  </div>
+  <hr style="border: none; border-top: 1px solid {{ colour_border }}; margin: 0 0 16px 0;" />
+  <div style="color: {{ colour_text_base }}; font-size: 14px; margin-bottom: 16px; line-height: 1.23;">
+    <span style="font-weight: 600;">{{ l10n('modify-mail-html-notes-heading', lang=lang) }}</span><br />
+    {{ notes if notes else no_reason }}
+  </div>
+  <div style="color: {{ colour_text_base }}; font-size: 14px; line-height: 1.23;">
+    {{ l10n('modify-mail-html-expiry', lang=lang) }}
+  </div>
+{% endblock %}
+{% block call_to_action %}
+  <div class="apmt-row" style="gap: 16px;">
+    <a
+      href="{{ cancel }}"
+      style="
+        background: {{ colour_neutral }};
+        border-radius: 3px;
+        border: 1px solid {{ colour_primary }};
+        box-shadow: 0 2px 4px 0 #0000001f;
+        box-sizing: border-box;
+        color: {{ colour_primary }};
+        display: block;
+        flex: 1 1 0;
+        font-size: 13px;
+        font-weight: 700;
+        min-width: 128px;
+        padding: 12px 24px;
+        text-align: center;
+        text-decoration: none;
+        white-space: nowrap;
+        "
+    >{{ l10n('modify-mail-html-cancel-action', lang=lang) }}</a>
+    <a
+      href="{{ confirm }}"
+      style="
+        background: {{ colour_primary }};
+        border-radius: 3px;
+        border: 1px solid {{ colour_primary }};
+        box-shadow: 0 2px 4px 0 #0000001f;
+        box-sizing: border-box;
+        color: {{ colour_neutral }};
+        display: block;
+        flex: 1 1 0;
+        font-size: 13px;
+        font-weight: 700;
+        min-width: 128px;
+        padding: 12px 24px;
+        text-align: center;
+        text-decoration: none;
+        white-space: nowrap;
+        "
+    >{{ l10n('modify-mail-html-confirm-action', lang=lang) }}</a>
+  </div>
+{% endblock %}

@@ -154,6 +154,82 @@ pending-mail-plain = { $owner_name } has been notified of your booking request f
                     You will receive another email once that request has been approved or declined.
                     {-brand-footer}
 
+## Modified Appointment
+
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+modify-mail-subject = Action Required: { $owner_name } modified your booking
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+# $owner_email (String) - Email of the person who owns the schedule
+# $schedule_name (String) - The name of the schedule used to book the appointment
+# $old_day (String) - Formatted date string of the original appointment
+# $old_time_range (String) - Formatted time string of the original appointment
+# $day (String) - Formatted date string of the new appointment
+# $time_range (String) - Formatted time string of the new appointment
+# $timezone (String) - Timezone (e.g. UTC, PST, etc...)
+# $notes (String) - Reason for the modification, given by the owner
+# $confirm_url (String) - URL that when clicked will confirm the new time
+# $cancel_url (String) - URL that when clicked will cancel the booking
+modify-mail-plain = { $owner_name } ({ $owner_email }) modified your booking in: { $schedule_name }
+
+                    Previous time: { $old_day } { $old_time_range } { $timezone }
+                    New time: { $day } { $time_range } { $timezone }
+
+                    Reason: { $notes }
+
+                    Visit this link to confirm the new time:
+                    { $confirm_url }
+
+                    Or this link if you want to cancel the booking instead:
+                    { $cancel_url }
+
+                    If you don't respond within 24 hours, the booking will return to its original time.
+
+                    {-brand-footer}
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+# $owner_email (String) - Email of the person who owns the schedule
+# $schedule_name (String) - The name of the schedule used to book the appointment
+modify-mail-html-heading = { $owner_name } ({ $owner_email }) has modified your booking in { $schedule_name }.
+modify-mail-html-badge = Modified
+modify-mail-html-previous-time = Previous time
+modify-mail-html-new-time = New time
+modify-mail-html-notes-heading = Reason for the change:
+modify-mail-no-reason = No reason given.
+modify-mail-html-expiry = If you don't respond within 24 hours, the booking will return to its original time.
+modify-mail-html-confirm-action = Confirm new time
+modify-mail-html-cancel-action = Cancel booking
+
+## Modified Appointment Decision
+
+# Variables:
+# $name (String) - Name of the person who booked the appointment
+modify-decision-mail-subject-confirmed = Booking modification confirmed by { $name }
+# Variables:
+# $name (String) - Name of the person who booked the appointment
+modify-decision-mail-subject-cancelled = Booking cancelled by { $name }
+# Variables:
+# $name (String) - Name of the person who booked the appointment
+# $email (String) - Email of the person who booked the appointment
+# $date (String) - Date of the new appointment
+modify-decision-mail-plain-confirmed = { $name } ({ $email }) has confirmed the new time for their booking: { $date }
+
+                    {-brand-footer}
+# Variables:
+# $name (String) - Name of the person who booked the appointment
+# $email (String) - Email of the person who booked the appointment
+# $date (String) - Date of the appointment
+modify-decision-mail-plain-cancelled = { $name } ({ $email }) has cancelled their booking: { $date }
+
+                    {-brand-footer}
+# Variables:
+# $schedule_name (String) - The name of the schedule used to book the appointment
+modify-decision-html-heading-text-confirmed = has confirmed the new time in { $schedule_name }:
+# Variables:
+# $schedule_name (String) - The name of the schedule used to book the appointment
+modify-decision-html-heading-text-cancelled = has cancelled the booking in { $schedule_name }:
+
 ## Zoom Invite Link Failed
 
 zoom-invite-failed-subject = Zoom Meeting Link Creation Error
