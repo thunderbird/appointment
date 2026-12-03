@@ -843,20 +843,20 @@ class Tools:
         cal.add_component(event)
         return cal.to_ical()
 
-    def send_invitation_vevent(
+    def _prepare_attendee_vevent(
         self,
-        background_tasks: BackgroundTasks,
         appointment: models.Appointment,
         slot: schemas.Slot,
         organizer: schemas.Subscriber,
         attendee: schemas.AttendeeBase,
-        schedule_name: str,
+        event_status=RemoteEventState.CONFIRMED.value,
     ):
-        """send a booking confirmation email to attendee with .ics file attached"""
+        """Build the .ics attachment for an attendee mail, along with the
+        slot date and language in the attendee's timezone and language."""
         ics_file = Attachment(
             mime=('text', 'calendar'),
             filename='AppointmentInvite.ics',
-            data=self.create_vevent(appointment, slot, organizer),
+            data=self.create_vevent(appointment, slot, organizer, event_status),
         )
         if attendee.timezone is None:
             attendee.timezone = 'UTC'
@@ -870,6 +870,20 @@ class Tools:
 
         # Emails to attendee should be sent in the attendee's language if available
         lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
+
+        return ics_file, date, lang
+
+    def send_invitation_vevent(
+        self,
+        background_tasks: BackgroundTasks,
+        appointment: models.Appointment,
+        slot: schemas.Slot,
+        organizer: schemas.Subscriber,
+        attendee: schemas.AttendeeBase,
+        schedule_name: str,
+    ):
+        """send a booking confirmation email to attendee with .ics file attached"""
+        ics_file, date, lang = self._prepare_attendee_vevent(appointment, slot, organizer, attendee)
 
         meeting_link_url = slot.meeting_link_url if slot.meeting_link_url is not None else appointment.location_url
 
@@ -898,23 +912,9 @@ class Tools:
         schedule_name: str,
     ):
         """send a hold booking email to attendee with .ics file attached"""
-        ics_file = Attachment(
-            mime=('text', 'calendar'),
-            filename='AppointmentInvite.ics',
-            data=self.create_vevent(appointment, slot, organizer, RemoteEventState.TENTATIVE.value),
+        ics_file, date, lang = self._prepare_attendee_vevent(
+            appointment, slot, organizer, attendee, RemoteEventState.TENTATIVE.value
         )
-        if attendee.timezone is None:
-            attendee.timezone = 'UTC'
-
-        try:
-            tz = ZoneInfo(attendee.timezone)
-        except (ZoneInfoNotFoundError, KeyError, ValueError):
-            tz = timezone.utc
-
-        date = slot.start.replace(tzinfo=timezone.utc).astimezone(tz)
-
-        # Emails to attendee should be sent in the attendee's language if available
-        lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
 
         # Send mail
         background_tasks.add_task(
@@ -940,23 +940,9 @@ class Tools:
         schedule_name: str,
     ):
         """send a booking rejection email to attendee with .ics file attached"""
-        ics_file = Attachment(
-            mime=('text', 'calendar'),
-            filename='AppointmentInvite.ics',
-            data=self.create_vevent(appointment, slot, organizer, RemoteEventState.REJECTED.value),
+        ics_file, date, lang = self._prepare_attendee_vevent(
+            appointment, slot, organizer, attendee, RemoteEventState.REJECTED.value
         )
-        if attendee.timezone is None:
-            attendee.timezone = 'UTC'
-
-        try:
-            tz = ZoneInfo(attendee.timezone)
-        except (ZoneInfoNotFoundError, KeyError, ValueError):
-            tz = timezone.utc
-
-        date = slot.start.replace(tzinfo=timezone.utc).astimezone(tz)
-
-        # Emails to attendee should be sent in the attendee's language if available
-        lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
 
         # Send mail
         background_tasks.add_task(
@@ -982,23 +968,9 @@ class Tools:
         schedule_name: str,
     ):
         """send a booking-expired email to attendee with .ics file attached"""
-        ics_file = Attachment(
-            mime=('text', 'calendar'),
-            filename='AppointmentInvite.ics',
-            data=self.create_vevent(appointment, slot, organizer, RemoteEventState.CANCELLED.value),
+        ics_file, date, lang = self._prepare_attendee_vevent(
+            appointment, slot, organizer, attendee, RemoteEventState.CANCELLED.value
         )
-        if attendee.timezone is None:
-            attendee.timezone = 'UTC'
-
-        try:
-            tz = ZoneInfo(attendee.timezone)
-        except (ZoneInfoNotFoundError, KeyError, ValueError):
-            tz = timezone.utc
-
-        date = slot.start.replace(tzinfo=timezone.utc).astimezone(tz)
-
-        # Emails to attendee should be sent in the attendee's language if available
-        lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
 
         # Send mail
         background_tasks.add_task(
@@ -1024,23 +996,9 @@ class Tools:
         schedule_name: str,
     ):
         """send a booking cancellation email to attendee with .ics file attached"""
-        ics_file = Attachment(
-            mime=('text', 'calendar'),
-            filename='AppointmentInvite.ics',
-            data=self.create_vevent(appointment, slot, organizer, RemoteEventState.CANCELLED.value),
+        ics_file, date, lang = self._prepare_attendee_vevent(
+            appointment, slot, organizer, attendee, RemoteEventState.CANCELLED.value
         )
-        if attendee.timezone is None:
-            attendee.timezone = 'UTC'
-
-        try:
-            tz = ZoneInfo(attendee.timezone)
-        except (ZoneInfoNotFoundError, KeyError, ValueError):
-            tz = timezone.utc
-
-        date = slot.start.replace(tzinfo=timezone.utc).astimezone(tz)
-
-        # Emails to attendee should be sent in the attendee's language if available
-        lang = attendee.language if attendee.language is not None else FALLBACK_LOCALE
 
         # Send mail
         background_tasks.add_task(
