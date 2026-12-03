@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 ADMIN_URL = os.environ.get('APPOINTMENT_TEST_PG_ADMIN_URL')
 
@@ -88,8 +89,9 @@ def test_expired_booking_status_migration_on_postgresql(tmp_path):
     with admin_engine.connect() as conn:
         conn.execute(text(f'CREATE DATABASE "{db_name}"'))
     try:
-        base, _, _ = ADMIN_URL.rpartition('/')
-        scratch_url = f'{base}/{db_name}'
+        # Replace only the database name, preserving any connection
+        # options in the admin URL (e.g. sslmode) for the scratch database.
+        scratch_url = make_url(ADMIN_URL).set(database=db_name).render_as_string(hide_password=False)
         engine = create_engine(scratch_url)
         with engine.begin() as conn:
             labels = ', '.join(f"'{label}'" for label in PRE_EXISTING_LABELS)
