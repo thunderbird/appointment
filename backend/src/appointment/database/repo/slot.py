@@ -24,10 +24,19 @@ def get_for_update(db: Session, slot_id: int) -> models.Slot | None:
     Unlike get(), this bypasses the session's identity map
     (populate_existing) and takes the row lock where the dialect
     supports it (with_for_update), so a status written by a concurrent
-    transaction is seen instead of a stale in-session copy.
+    transaction is seen instead of a stale in-session copy. The lock is
+    restricted to the slots table (of=models.Slot): Slot.appointment
+    and Slot.attendee are joined-loaded, and PostgreSQL rejects
+    FOR UPDATE on the nullable side of those outer joins.
     """
     if slot_id:
-        return db.query(models.Slot).filter(models.Slot.id == slot_id).populate_existing().with_for_update().first()
+        return (
+            db.query(models.Slot)
+            .filter(models.Slot.id == slot_id)
+            .populate_existing()
+            .with_for_update(of=models.Slot)
+            .first()
+        )
     return None
 
 
