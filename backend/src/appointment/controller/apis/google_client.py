@@ -16,6 +16,7 @@ from ...defines import SEVEN_DAYS_IN_SECONDS
 from ...exceptions.calendar import (
     EventNotCreatedException,
     EventNotDeletedException,
+    EventNotFoundException,
     EventNotPatchedException,
     FreeBusyTimeException,
 )
@@ -328,6 +329,11 @@ class GoogleClient:
                 )
             except HttpError as e:
                 logging.warning(f'[google_client.delete_event] Request Error: {e.status_code}/{e.error_details}')
+                # 404/410 mean the event is already gone; surface that
+                # separately so callers can treat it as a completed delete
+                # instead of a failure worth retrying.
+                if e.status_code in (404, 410):
+                    raise EventNotFoundException()
                 raise EventNotDeletedException()
 
     def watch_events(self, calendar_id, webhook_url, token, state: str):

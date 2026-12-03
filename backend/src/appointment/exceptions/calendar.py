@@ -16,6 +16,12 @@ class EventNotDeletedException(Exception):
     pass
 
 
+class EventNotFoundException(Exception):
+    """Raise if an event to delete no longer exists on the remote calendar"""
+
+    pass
+
+
 class FreeBusyTimeException(Exception):
     """Generic error with the free busy time api"""
 

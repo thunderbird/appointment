@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from appointment.database import models, repo
 from appointment.routes.commands import cron_lock, refresh_tokens
-from appointment.tasks.locks import acquire_task_lock, release_task_lock, task_lock, TaskLockFailed
+from appointment.tasks.locks import acquire_task_lock, release_task_lock, slot_lock, task_lock, TaskLockFailed
 from appointment.tasks.zoom import refresh_zoom_tokens as refresh_zoom_tokens_task
 
 
@@ -802,3 +802,39 @@ class TestRefreshZoomTokens:
                 db, subscriber_2.id, models.ExternalConnectionType.zoom
             )[0]
             assert json.loads(valid_connection.token)['refresh_token'] == 'new-refresh-token'
+
+
+def test_slot_lock_acquires_and_releases():
+    """The per-slot lock should use the lock:slot:<id> key and clean up."""
+    mock_pipe = Mock()
+    mock_pipe.get.return_value = 'abc-123'
+    mock_pipe.__enter__ = Mock(return_value=mock_pipe)
+    mock_pipe.__exit__ = Mock(return_value=False)
+
+    mock_redis = Mock()
+    mock_redis.set.return_value = True
+    mock_redis.pipeline.return_value = mock_pipe
+
+    with patch('appointment.tasks.locks.uuid.uuid4', return_value='abc-123'):
+        with slot_lock(mock_redis, 42):
+            pass
+
+    mock_redis.set.assert_called_once_with('lock:slot:42', 'abc-123', nx=True, ex=3600)
+    mock_pipe.watch.assert_called_once_with('lock:slot:42')
+    mock_pipe.delete.assert_called_once_with('lock:slot:42')
+
+
+def test_slot_lock_raises_when_already_held():
+    """A held per-slot lock should raise TaskLockFailed for the contender."""
+    mock_redis = Mock()
+    mock_redis.set.return_value = False
+
+    with pytest.raises(TaskLockFailed):
+        with slot_lock(mock_redis, 42):
+            pass
+
+
+def test_slot_lock_proceeds_without_redis():
+    """Without Redis the per-slot lock degrades to no locking, like task_lock."""
+    with slot_lock(None, 42):
+        pass

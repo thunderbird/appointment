@@ -18,6 +18,19 @@ def get(db: Session, slot_id: int) -> models.Slot | None:
     return None
 
 
+def get_for_update(db: Session, slot_id: int) -> models.Slot | None:
+    """retrieve slot by id, re-reading its current database state
+
+    Unlike get(), this bypasses the session's identity map
+    (populate_existing) and takes the row lock where the dialect
+    supports it (with_for_update), so a status written by a concurrent
+    transaction is seen instead of a stale in-session copy.
+    """
+    if slot_id:
+        return db.query(models.Slot).filter(models.Slot.id == slot_id).populate_existing().with_for_update().first()
+    return None
+
+
 def get_by_subscriber(db: Session, subscriber_id: int):
     """retrieve list of slots by subscriber id"""
 
@@ -91,9 +104,11 @@ def expire(db: Session, slot_id: int) -> models.Slot | None:
     Only transitions slots that are still undecided (requested); the
     caller is responsible for deleting the remote hold event first, so
     the database state never claims an expiry the calendar doesn't
-    reflect.
+    reflect. The slot is re-read with get_for_update() so a decision
+    committed by a concurrent request is honoured instead of a stale
+    in-session copy.
     """
-    db_slot = get(db, slot_id)
+    db_slot = get_for_update(db, slot_id)
     if not db_slot or db_slot.booking_status != models.BookingStatus.requested:
         return None
 

@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 from ..defines import FALLBACK_LOCALE
 from ..exceptions import validation
-from ..exceptions.calendar import EventNotCreatedException, EventNotDeletedException
+from ..exceptions.calendar import EventNotCreatedException, EventNotDeletedException, EventNotFoundException
 from ..exceptions.misc import UnexpectedBehaviourWarning
 from ..exceptions.validation import (
     RemoteCalendarConnectionError,
@@ -42,6 +42,7 @@ from ..tasks.emails import (
     send_zoom_meeting_failed_email,
     send_new_booking_email,
 )
+from ..tasks.locks import TaskLockFailed, slot_lock
 from ..l10n import l10n
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -626,9 +627,18 @@ def decide_on_schedule_availability_slot(
         raise validation.SlotNotFoundException()
 
     # handle decision, do the actual booking if confirmed and send invitation mail
-    handle_schedule_availability_decision(
-        data.confirmed, calendar, schedule, subscriber, slot, db, redis, google_client, background_tasks
-    )
+    # Take the per-slot lock shared with the hold-expiry consumer across
+    # the remote change and the status update: the consumer deletes the
+    # remote hold event before marking the slot expired, so an unlocked
+    # decision could confirm a slot whose event cleanup then deletes.
+    try:
+        with slot_lock(redis, slot.id):
+            handle_schedule_availability_decision(
+                data.confirmed, calendar, schedule, subscriber, slot, db, redis, google_client, background_tasks
+            )
+    except TaskLockFailed:
+        # The expiry consumer is transitioning this slot right now.
+        raise validation.SlotExpiredException()
 
     return schemas.AvailabilitySlotAttendee(
         slot=schemas.SlotBase(start=slot.start, duration=slot.duration),
@@ -680,9 +690,13 @@ def handle_schedule_availability_decision(
         if appointment:
             uuid = slot.appointment.external_id if slot.appointment.external_id else str(slot.appointment.uuid)
             send_updates = SendUpdates.ALL if use_google_invite else SendUpdates.NONE
-            delete_remote_event(
-                uuid, appointment_calendar, subscriber, db, redis, google_client, send_updates=send_updates
-            )
+            try:
+                delete_remote_event(
+                    uuid, appointment_calendar, subscriber, db, redis, google_client, send_updates=send_updates
+                )
+            except EventNotFoundException:
+                # The hold event is already gone; declining reaches the same end state.
+                pass
 
         return True
 

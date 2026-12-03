@@ -7,10 +7,12 @@ with 410 SLOT_EXPIRED.
 """
 
 from datetime import datetime, timedelta, time, UTC
+from unittest.mock import Mock
 
 from defines import TEST_USER_ID, auth_headers
 
 from appointment.database import models, repo, schemas
+from appointment.dependencies import database
 from appointment.exceptions import validation
 from appointment.controller.auth import signed_url_by_subscriber
 
@@ -181,3 +183,40 @@ class TestDecideExpiredHold:
 
         with with_db() as db:
             assert repo.slot.get(db, slot_id).booking_status == models.BookingStatus.declined
+
+    def test_decide_while_slot_lock_is_held_returns_410(
+        self,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        slot_id, payload = self._setup_hold(
+            with_db,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+            booking_expires_at=datetime.now() + timedelta(days=1),
+        )
+
+        # Simulate the expiry consumer holding this slot's lock (its
+        # SET NX fails for the endpoint) while a decision comes in.
+        held_redis = Mock()
+        held_redis.set.return_value = False
+        with_client.app.dependency_overrides[database.get_redis] = lambda: held_redis
+        try:
+            response = with_client.put('/schedule/public/availability/booking', json=payload, headers=auth_headers)
+        finally:
+            with_client.app.dependency_overrides[database.get_redis] = lambda: None
+
+        assert response.status_code == 410, response.text
+        assert response.json()['detail']['id'] == validation.SlotExpiredException.id_code
+
+        # The decision did not go through; the slot stays requested.
+        with with_db() as db:
+            assert repo.slot.get(db, slot_id).booking_status == models.BookingStatus.requested

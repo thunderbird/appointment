@@ -41,7 +41,7 @@ from .apis.google_client import EventStatus, GoogleClient, ResponseStatus, SendU
 from ..database.models import CalendarProvider, BookingStatus
 from ..database import schemas, models, repo
 from ..controller.mailer import Attachment
-from ..exceptions.calendar import TestConnectionFailed, RemoteCalendarAuthenticationError
+from ..exceptions.calendar import EventNotFoundException, TestConnectionFailed, RemoteCalendarAuthenticationError
 from ..exceptions.validation import RemoteCalendarConnectionError
 from ..l10n import l10n
 from ..tasks.emails import (
@@ -750,7 +750,13 @@ class CalDavConnector(BaseConnector):
 
     def delete_event(self, uid: str, send_updates: SendUpdates = SendUpdates.NONE):
         """Delete remote event of given uid"""
-        event = self.client.calendar(url=self.url).event_by_uid(uid)
+        try:
+            event = self.client.calendar(url=self.url).event_by_uid(uid)
+        except caldav.lib.error.NotFoundError:
+            # The event is already gone (e.g. removed by the owner);
+            # surface that separately so callers can treat it as a
+            # completed delete instead of a failure worth retrying.
+            raise EventNotFoundException()
         event.delete()
         self.bust_cached_events()
 
