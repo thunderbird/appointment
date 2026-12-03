@@ -6,8 +6,8 @@ concurrency:
 
 on:
   schedule:
-    # run every day at 1:50am UTC
-    - cron:  '50 1 * * *'
+    # run every day at 2am UTC
+    - cron:  '0 2 * * *'
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
