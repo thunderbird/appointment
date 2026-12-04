@@ -2,7 +2,7 @@
 # Generate the SPA runtime config from container environment variables, and point
 # the nginx API proxy at the backend.
 #
-# nginx:stable runs every /docker-entrypoint.d/*.sh at startup (before nginx), so
+# The nginx image runs every /docker-entrypoint.d/*.sh at startup (before nginx), so
 # this writes an env-specific config.js the app loads at boot. The built JS bundle
 # is env-agnostic (byte-identical across environments); only this file differs.
 #
