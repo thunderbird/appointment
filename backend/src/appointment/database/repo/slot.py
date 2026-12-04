@@ -55,17 +55,54 @@ def add_for_schedule(db: Session, slot: schemas.SlotBase, schedule_id: int):
     return db_slot
 
 
-def exists_on_schedule(db: Session, slot: schemas.SlotBase, schedule_id: int):
+def exists_on_schedule(db: Session, slot: schemas.SlotBase, schedule_id: int, exclude_slot_id: int = None):
     """check if given slot is already requested or booked for schedule of given id"""
-    db_slot = (
+    query = (
         db.query(models.Slot)
         .filter(models.Slot.schedule_id == schedule_id)
         .filter(models.Slot.start == slot.start)
         .filter(models.Slot.duration == slot.duration)
         .filter(models.Slot.booking_status.in_([models.BookingStatus.requested, models.BookingStatus.booked]))
-        .first()
     )
+    if exclude_slot_id is not None:
+        query = query.filter(models.Slot.id != exclude_slot_id)
+    db_slot = query.first()
     return db_slot is not None
+
+
+def revert_modification(db: Session, slot_id: int) -> models.Slot | None:
+    """Revert a slot whose modification is still undecided back to its original
+    start time and booked status, clearing the modification state.
+
+    The remote calendar event was never moved for an undecided modification,
+    so restoring the database state fully reverts the modification.
+    """
+    db_slot = get(db, slot_id)
+    if not db_slot or db_slot.booking_status != models.BookingStatus.modified:
+        return None
+    if db_slot.modified_from_start is None:
+        return None
+
+    db_slot.start = db_slot.modified_from_start
+    db_slot.modified_from_start = None
+    db_slot.booking_status = models.BookingStatus.booked
+    db_slot.booking_tkn = None
+    db_slot.booking_expires_at = None
+    db.commit()
+    db.refresh(db_slot)
+    return db_slot
+
+
+def get_expired_modifications(db: Session, now) -> list[models.Slot]:
+    """retrieve all slots whose proposed modification has expired undecided"""
+    return (
+        db.query(models.Slot)
+        .filter(models.Slot.booking_status == models.BookingStatus.modified)
+        .filter(models.Slot.booking_expires_at.isnot(None))
+        .filter(models.Slot.booking_expires_at < now)
+        .filter(models.Slot.modified_from_start.isnot(None))
+        .all()
+    )
 
 
 def book(db: Session, slot_id: int) -> models.Slot | None:

@@ -1,5 +1,4 @@
 import icalendar
-import pytest
 import dateutil.parser
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timedelta
@@ -192,16 +191,39 @@ class TestAppointment:
         )
         assert response.status_code == 404, response.text
 
-    @pytest.mark.skip(reason='feature still being scoped')
-    def test_modify_my_appointment(self, with_client, make_appointment, with_db):
+    def test_modify_my_appointment(self, monkeypatch, with_client, make_appointment, make_attendee, with_db):
         """
         Test modifying an appointment's title and slot start time via /apmt/{id}/modify.
         """
         from appointment.database import schemas, models
+        from appointment.controller.calendar import CalDavConnector
         from datetime import timedelta
 
-        # Create an appointment with a slot
-        appointment = make_appointment()
+        class MockCaldavConnector:
+            @staticmethod
+            def list_events(self, start, end):
+                return []
+
+            @staticmethod
+            def bust_cached_events(self, all_calendars=False):
+                pass
+
+        monkeypatch.setattr(CalDavConnector, 'list_events', MockCaldavConnector.list_events)
+        monkeypatch.setattr(CalDavConnector, 'bust_cached_events', MockCaldavConnector.bust_cached_events)
+
+        # Create an appointment with a booked slot and a booker; only booked
+        # slots can be modified, since the booker has to confirm the change.
+        attendee = make_attendee()
+        appointment = make_appointment(
+            slots=[
+                schemas.SlotBase(
+                    start=datetime.now() + timedelta(days=3),
+                    duration=30,
+                    attendee_id=attendee.id,
+                    booking_status=models.BookingStatus.booked,
+                )
+            ]
+        )
         slot = appointment.slots[0]
         new_title = 'Updated Appointment Title'
         new_start = slot.start + timedelta(hours=1)
@@ -225,6 +247,11 @@ class TestAppointment:
             db_slot = db.get(models.Slot, slot.id)
             assert db_slot.start == new_start
             assert db_slot.booking_status == models.BookingStatus.modified
+            # The original start time is preserved and a decision token was set,
+            # so the booker can confirm or cancel the modification
+            assert db_slot.modified_from_start == slot.start
+            assert db_slot.booking_tkn is not None
+            assert db_slot.booking_expires_at is not None
 
 
 class TestMyAppointments:

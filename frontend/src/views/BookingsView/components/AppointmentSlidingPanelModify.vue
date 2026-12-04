@@ -1,7 +1,5 @@
-<!-- This is currently (as of Jul-25-2025) being scoped so this component is unused
-Do not delete though! It will be useful once this ticket is tackled:
-https://github.com/thunderbird/appointment/issues/1146 -->
-<!-- Also during a revamp of the calendar implementation (Sep-17-2025), the calendar-mini-month component
+<!-- Modify panel for https://github.com/thunderbird/appointment/issues/1146 -->
+<!-- During a revamp of the calendar implementation (Sep-17-2025), the calendar-mini-month component
 was removed and might be re-implemented if needed in the future. -->
 
 <script setup lang="ts">

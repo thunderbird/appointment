@@ -7,6 +7,7 @@ import { userManager } from '@/composables/oidcUserManager';
 import { useUserStore } from '@/stores/user-store';
 import BookerView from '@/views/BookerView/index.vue';
 import BookingConfirmationView from '@/views/BookingConfirmationView.vue';
+import BookingModifyConfirmationView from '@/views/BookingModifyConfirmationView.vue';
 import DashboardView from '@/views/DashboardView/index.vue';
 import HomeView from '@/views/HomeView.vue';
 import LoginView from '@/views/LoginView.vue';
@@ -80,6 +81,14 @@ const routes: RouteRecordRaw[] = [
     path: '/user/:username/:signature/confirm/:slot/:token/:confirmed',
     name: 'confirmation',
     component: BookingConfirmationView,
+    meta: {
+      maskForMetrics: true,
+    },
+  },
+  {
+    path: '/user/:username/:signature/modify-confirm/:slot/:token/:confirmed',
+    name: 'modify-confirmation',
+    component: BookingModifyConfirmationView,
     meta: {
       maskForMetrics: true,
     },

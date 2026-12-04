@@ -1,3 +1,5 @@
+import copy
+
 import sentry_sdk
 import logging
 import os
@@ -24,10 +26,11 @@ from ..database.schemas import ExternalConnection
 from ..dependencies.auth import get_subscriber, get_subscriber_from_schedule_or_signed_url
 from ..dependencies.database import get_db, get_redis
 from ..dependencies.google import get_google_client
+from ..dependencies.zoom import get_zoom_client
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from ..defines import FALLBACK_LOCALE
+from ..defines import DATEFMT, FALLBACK_LOCALE
 from ..exceptions import validation
 from ..exceptions.calendar import EventNotCreatedException, EventNotDeletedException
 from ..exceptions.misc import UnexpectedBehaviourWarning
@@ -40,6 +43,7 @@ from ..exceptions.validation import (
 from ..tasks.emails import (
     send_confirmation_email,
     send_zoom_meeting_failed_email,
+    send_modify_decision_email,
     send_new_booking_email,
 )
 from ..l10n import l10n
@@ -158,6 +162,68 @@ def create_calendar_schedule(
 def read_schedules(db: Session = Depends(get_db), subscriber: Subscriber = Depends(get_subscriber)):
     """Gets all of the available schedules for the logged in subscriber"""
     return repo.schedule.get_by_subscriber(db, subscriber_id=subscriber.id)
+
+
+@router.get('/availability_for_day', response_model=list[schemas.SlotOut], tags=['no-cache'])
+def read_schedule_availability_for_day(
+    date: str,
+    db: Session = Depends(get_db),
+    subscriber: Subscriber = Depends(get_subscriber),
+    redis=Depends(get_redis),
+    google_client: GoogleClient = Depends(get_google_client),
+):
+    """Returns the subscriber's available slots for a single day.
+
+    Used by the bookings view when modifying an appointment: the owner picks
+    the new time from the same availability that bookers see. Like the public
+    availability flow, only the first schedule is processed for now.
+    """
+    try:
+        day = datetime.strptime(date, DATEFMT)
+    except ValueError:
+        raise validation.SlotNotFoundException()
+
+    # Raise a schedule not found exception if the schedule owner does not have a timezone set.
+    if subscriber.timezone is None:
+        raise validation.ScheduleNotFoundException()
+
+    schedules = repo.schedule.get_by_subscriber(db, subscriber_id=subscriber.id)
+
+    try:
+        schedule = schedules[0]  # for now we only process the first existing schedule
+    except IndexError:
+        raise validation.ScheduleNotActive()
+
+    # check if schedule is enabled
+    if not schedule.active:
+        raise validation.ScheduleNotActive()
+
+    # check if calendar is connected, if its not then its a schedule not active error
+    if not schedule.calendar or not schedule.calendar.connected:
+        raise validation.ScheduleNotActive()
+
+    calendars = repo.calendar.get_by_subscriber(db, subscriber.id, False)
+
+    if not calendars or len(calendars) == 0:
+        raise validation.CalendarNotFoundException()
+
+    # calculate theoretically possible slots from schedule config for that day
+    available_slots = Tools.available_slots_from_schedule(schedule, day)
+
+    # get all events from all connected calendars in scheduled date range
+    try:
+        existing_slots = Tools.existing_events_for_schedule(schedule, calendars, subscriber, google_client, db, redis)
+    except Exception:
+        raise RemoteCalendarConnectionError()
+
+    actual_slots = Tools.events_roll_up_difference(available_slots, existing_slots)
+
+    # Only return the slots that are actually free
+    free_slots = [slot for slot in actual_slots if slot.booking_status == models.BookingStatus.none]
+
+    # Transform free slots (SlotBase) to SlotOut objects
+    # To filter out sensitive fields like meeting_link_id / meeting_link_url
+    return [schemas.SlotOut(**slot.model_dump(), id=getattr(slot, 'id', None)) for slot in free_slots]
 
 
 @router.get('/{id}', response_model=schemas.Schedule)
@@ -613,6 +679,196 @@ def decide_on_schedule_availability_slot(
     # handle decision, do the actual booking if confirmed and send invitation mail
     handle_schedule_availability_decision(
         data.confirmed, calendar, schedule, subscriber, slot, db, redis, google_client, background_tasks
+    )
+
+    return schemas.AvailabilitySlotAttendee(
+        slot=schemas.SlotBase(start=slot.start, duration=slot.duration),
+        attendee=schemas.AttendeeBase(
+            email=slot.attendee.email, name=slot.attendee.name, timezone=slot.attendee.timezone
+        ),
+    )
+
+
+def handle_schedule_availability_modify_decision(
+    confirmed,
+    calendar,
+    schedule,
+    subscriber,
+    slot,
+    db,
+    redis,
+    google_client,
+    background_tasks,
+):
+    """Actual handling of a booker's decision on a proposed modification.
+
+    If confirmed, the remote calendar event is moved to the new time and the
+    booker receives an updated invitation.
+    If cancelled, the remote calendar event is deleted and the booker
+    receives a cancellation notice.
+    The owner is notified about the decision either way.
+    """
+    appointment = slot.appointment
+    schedule_name = schedule.name if schedule else appointment.title
+    subscriber_tz = ZoneInfo(subscriber.timezone) if subscriber.timezone else timezone.utc
+
+    if confirmed is False:
+        # The remote event still sits at the original time, so the
+        # cancellation has to reference that time, not the proposed one.
+        original_slot = copy.copy(slot)
+        if slot.modified_from_start is not None:
+            original_slot.start = slot.modified_from_start
+        original_date = original_slot.start.replace(tzinfo=timezone.utc).astimezone(subscriber_tz)
+
+        # Delete the booking's Zoom meeting if it has one
+        if appointment.meeting_link_provider == MeetingLinkProviderType.zoom and slot.meeting_link_id:
+            try:
+                zoom_client = get_zoom_client(subscriber)
+                zoom_client.delete_meeting(slot.meeting_link_id)
+            except Exception as ex:
+                sentry_sdk.capture_exception(ex)
+
+        # Delete the remote event at its original time
+        uuid = appointment.external_id if appointment.external_id else str(appointment.uuid)
+        delete_remote_event(uuid, calendar, subscriber, db, redis, google_client)
+
+        # Mark the slot as cancelled and clear the modification state
+        repo.slot.update(
+            db,
+            slot.id,
+            schemas.SlotUpdate(
+                booking_status=models.BookingStatus.cancelled,
+                booking_tkn=None,
+                booking_expires_at=None,
+                modified_from_start=None,
+            ),
+        )
+
+        Tools().send_cancel_vevent(
+            background_tasks, appointment, original_slot, subscriber, slot.attendee, schedule_name=schedule_name
+        )
+        background_tasks.add_task(
+            send_modify_decision_email,
+            name=slot.attendee.name,
+            email=slot.attendee.email,
+            date=original_date,
+            duration=slot.duration,
+            schedule_name=schedule_name,
+            confirmed=False,
+            to=subscriber.preferred_email,
+            lang=subscriber.language,
+        )
+        return True
+
+    # Otherwise, the booker confirmed the modification
+    location_url = schedule.location_url if schedule else appointment.location_url
+
+    # Recreate the booking's Zoom meeting at the new time if it has one
+    if appointment.meeting_link_provider == MeetingLinkProviderType.zoom:
+        if slot.meeting_link_id:
+            try:
+                zoom_client = get_zoom_client(subscriber)
+                zoom_client.delete_meeting(slot.meeting_link_id)
+            except Exception as ex:
+                sentry_sdk.capture_exception(ex)
+        zoom_url = zoom.create_meeting_link(db, slot, subscriber, appointment.title)
+        if zoom_url:
+            location_url = zoom_url
+        else:
+            background_tasks.add_task(
+                send_zoom_meeting_failed_email,
+                to=subscriber.preferred_email,
+                appointment_title=schedule_name,
+                lang=subscriber.language,
+            )
+
+    # Move the remote event to the new time; save_remote_event re-uses the
+    # appointment's uuid/external id, so the event keeps its identity.
+    event = schemas.Event(
+        title=appointment.title,
+        start=slot.start.replace(tzinfo=timezone.utc),
+        end=slot.start.replace(tzinfo=timezone.utc) + timedelta(minutes=slot.duration),
+        description=schedule.details if schedule else appointment.details or '',
+        location=schemas.EventLocation(
+            type=models.LocationType.online,
+            url=slot.meeting_link_url if slot.meeting_link_url else location_url,
+            name=None,
+        ),
+        uuid=appointment.uuid,
+    )
+
+    event = save_remote_event(event, calendar, subscriber, slot, db, redis, google_client)
+    if event.external_id:
+        repo.appointment.update_external_id(db, appointment, event.external_id)
+
+    # The slot stays booked, now at the new time; clear the modification state
+    repo.slot.update(
+        db,
+        slot.id,
+        schemas.SlotUpdate(
+            booking_status=models.BookingStatus.booked,
+            booking_tkn=None,
+            booking_expires_at=None,
+            modified_from_start=None,
+        ),
+    )
+
+    Tools().send_invitation_vevent(
+        background_tasks, appointment, slot, subscriber, slot.attendee, schedule_name=schedule_name
+    )
+    background_tasks.add_task(
+        send_modify_decision_email,
+        name=slot.attendee.name,
+        email=slot.attendee.email,
+        date=slot.start.replace(tzinfo=timezone.utc).astimezone(subscriber_tz),
+        duration=slot.duration,
+        schedule_name=schedule_name,
+        confirmed=True,
+        to=subscriber.preferred_email,
+        lang=subscriber.language,
+    )
+    return True
+
+
+@router.put('/public/availability/modify', response_model=schemas.AvailabilitySlotAttendee, tags=['no-cache'])
+def decide_on_schedule_availability_modify(
+    data: schemas.AvailabilitySlotModify,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    redis=Depends(get_redis),
+    google_client: GoogleClient = Depends(get_google_client),
+):
+    """endpoint for a booker to react to a proposed modification of their booking
+
+    The booker either confirms the new time or cancels the booking, using the
+    booking token from the modification email. An undecided modification
+    whose token expired is reverted to the original booking instead.
+    """
+    # get slot and check that a modification is still waiting for a decision
+    slot = repo.slot.get(db, data.slot_id)
+    if not slot or slot.booking_tkn != data.slot_token or slot.booking_status != BookingStatus.modified:
+        raise validation.SlotNotFoundException()
+
+    # An undecided modification whose token expired reverts to the original
+    # booking; the remote event was never moved, so nothing else to clean up.
+    if slot.booking_expires_at and slot.booking_expires_at < datetime.now():
+        repo.slot.revert_modification(db, slot.id)
+        raise validation.SlotNotFoundException()
+
+    appointment = slot.appointment
+    subscriber = repo.subscriber.get(db, appointment.calendar.owner_id)
+    schedule = repo.schedule.get(db, slot.schedule_id) if slot.schedule_id else None
+
+    handle_schedule_availability_modify_decision(
+        data.confirmed,
+        appointment.calendar,
+        schedule,
+        subscriber,
+        slot,
+        db,
+        redis,
+        google_client,
+        background_tasks,
     )
 
     return schemas.AvailabilitySlotAttendee(

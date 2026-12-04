@@ -391,6 +391,105 @@ class ConfirmationMail(BaseBookingMail):
         )
 
 
+class ModifyMail(BaseBookingMail):
+    def __init__(
+        self,
+        confirm_url,
+        cancel_url,
+        owner_name,
+        owner_email,
+        schedule_name,
+        old_date,
+        notes,
+        *args,
+        **kwargs,
+    ):
+        """Init Mailer with booking-modified specific defaults
+        To: Bookee
+        The `date` argument inherited from BaseBookingMail is the new date,
+        `old_date` is the booking's original date.
+        """
+        self.confirm_url = confirm_url
+        self.cancel_url = cancel_url
+        self.owner_name = owner_name
+        self.owner_email = owner_email
+        self.schedule_name = schedule_name
+        self.notes = notes
+        default_kwargs = {'subject': l10n('modify-mail-subject', {'owner_name': owner_name}, lang=kwargs.get('lang'))}
+        super().__init__(name=owner_name, email=owner_email, *args, **default_kwargs, **kwargs)
+
+        # Localize the original date and time the same way the new date is
+        # localized in BaseBookingMail
+        self.old_date = old_date
+        old_date_end = old_date + datetime.timedelta(minutes=self.duration)
+        self.old_time_range = ' - '.join([old_date.strftime(self.time_format), old_date_end.strftime(self.time_format)])
+        self.old_day = format_date(old_date, format='full', locale=self.lang or FALLBACK_LOCALE)
+
+    def _attachments(self):
+        """This message body only uses the clock and warning icons"""
+        path = os.path.join(BASE_PATH, 'templates/assets/img/icons')
+
+        with open(f'{path}/clock.png', 'rb') as fh:
+            clock_icon = fh.read()
+        with open(f'{path}/check-circle-warning.png', 'rb') as fh:
+            warning_icon = fh.read()
+
+        return [
+            *Mailer._attachments(self),
+            Attachment(
+                mime=('image', 'png'),
+                filename='clock.png',
+                data=clock_icon,
+            ),
+            Attachment(
+                mime=('image', 'png'),
+                filename='check-circle-warning.png',
+                data=warning_icon,
+            ),
+        ]
+
+    def text(self):
+        return l10n(
+            'modify-mail-plain',
+            {
+                'owner_name': self.owner_name,
+                'owner_email': self.owner_email,
+                'schedule_name': self.schedule_name,
+                'old_day': self.old_day,
+                'old_time_range': self.old_time_range,
+                'day': self.day,
+                'time_range': self.time_range,
+                'timezone': self.timezone,
+                'notes': self.notes if self.notes else l10n('modify-mail-no-reason', lang=self.lang),
+                'confirm_url': self.confirm_url,
+                'cancel_url': self.cancel_url,
+            },
+            lang=self.lang,
+        )
+
+    def html(self):
+        return get_template('modified.jinja2').render(
+            owner_name=self.owner_name,
+            owner_email=self.owner_email,
+            schedule_name=self.schedule_name,
+            old_day=self.old_day,
+            old_start_time=self.old_date.strftime(self.time_format),
+            day=self.day,
+            start_time=self.date.strftime(self.time_format),
+            timezone=self.timezone,
+            duration=self.duration,
+            notes=self.notes,
+            no_reason=l10n('modify-mail-no-reason', lang=self.lang),
+            confirm=self.confirm_url,
+            cancel=self.cancel_url,
+            lang=self.lang,
+            # Image cids
+            tbpro_logo_cid=self._attachments()[0].filename,
+            clock_icon_cid=self._attachments()[1].filename,
+            warning_icon_cid=self._attachments()[2].filename,
+        )
+
+
 class CancelMail(Mailer):
     def __init__(self, owner_name, owner_email, attendee_email, schedule_name, date, duration, *args, **kwargs):
         """Init Mailer with cancel specific defaults
@@ -652,6 +751,49 @@ class NewBookingMail(BaseBookingMail):
             day=self.day,
             duration=self.duration,
             schedule_name=self.schedule_name,
+            lang=self.lang,
+            # Image cids
+            tbpro_logo_cid=self._attachments()[0].filename,
+            calendar_icon_cid=self._attachments()[1].filename,
+            clock_icon_cid=self._attachments()[2].filename,
+        )
+
+
+class ModifyDecisionMail(BaseBookingMail):
+    def __init__(self, name, email, date, duration, schedule_name, confirmed, *args, **kwargs):
+        """Init Mailer with booking-modification-decision specific defaults
+        To: Event owner
+        """
+        self.schedule_name = schedule_name
+        self.confirmed = confirmed
+        subject_key = (
+            'modify-decision-mail-subject-confirmed' if confirmed else 'modify-decision-mail-subject-cancelled'
+        )
+        default_kwargs = {'subject': l10n(subject_key, {'name': name}, lang=kwargs.get('lang'))}
+        super().__init__(name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs)
+
+    def text(self):
+        plain_key = 'modify-decision-mail-plain-confirmed' if self.confirmed else 'modify-decision-mail-plain-cancelled'
+        return l10n(
+            plain_key,
+            {
+                'name': self.name,
+                'email': self.email,
+                'date': self.date,
+            },
+            lang=self.lang,
+        )
+
+    def html(self):
+        return get_template('modify_decision.jinja2').render(
+            name=self.name,
+            email=self.email,
+            time_range=self.time_range,
+            timezone=self.timezone,
+            day=self.day,
+            duration=self.duration,
+            schedule_name=self.schedule_name,
+            confirmed=self.confirmed,
             lang=self.lang,
             # Image cids
             tbpro_logo_cid=self._attachments()[0].filename,

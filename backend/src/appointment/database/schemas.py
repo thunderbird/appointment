@@ -59,6 +59,7 @@ class SlotBase(BaseModel):
     booking_tkn: str | None = None
     booking_expires_at: datetime | None = None
     booking_status: BookingStatus | None = BookingStatus.none
+    modified_from_start: datetime | None = None
     meeting_link_id: str | None = None
     meeting_link_url: str | None = None
 
@@ -70,6 +71,7 @@ class SlotUpdate(BaseModel):
     booking_tkn: str | None = None
     booking_expires_at: datetime | None = None
     booking_status: BookingStatus | None = None
+    modified_from_start: datetime | None = None
     meeting_link_id: str | None = None
     meeting_link_url: str | None = None
 
@@ -395,6 +397,14 @@ class AvailabilitySlotConfirmation(BaseModel):
     slot_id: int
     slot_token: str
     owner_url: str
+    confirmed: bool | None = False
+
+
+class AvailabilitySlotModify(BaseModel):
+    """A booker's decision on a proposed modification of their booking"""
+
+    slot_id: int
+    slot_token: str
     confirmed: bool | None = False
 
 

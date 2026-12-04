@@ -1888,3 +1888,561 @@ class TestDecideScheduleAvailabilitySlot:
 
         assert response.status_code == 401, response.text
         assert response.json()['detail']['id'] == 'INVALID_TOKEN'
+
+
+def _next_weekday_start(days_ahead=7, hour=10):
+    """A weekday (Mon-Fri) datetime in the near future at the given UTC hour"""
+    start = datetime.now(timezone.utc) + timedelta(days=days_ahead)
+    while start.weekday() >= 5:
+        start += timedelta(days=1)
+    return start.replace(hour=hour, minute=0, second=0, microsecond=0)
+
+
+def _setup_booked_booking(
+    with_db,
+    make_caldav_calendar,
+    make_schedule,
+    make_appointment,
+    make_appointment_slot,
+    make_attendee,
+    start,
+    booking_confirmation=True,
+):
+    """Create a schedule owned by the test user and a booked slot on it at `start` (naive UTC).
+
+    Returns a dict of ids, since the factory objects are detached.
+    """
+    with with_db() as db:
+        subscriber = repo.subscriber.get(db, TEST_USER_ID)
+        subscriber_id = subscriber.id
+    calendar = make_caldav_calendar(subscriber_id, connected=True)
+    schedule = make_schedule(
+        calendar_id=calendar.id,
+        active=True,
+        start_date=(start - timedelta(days=7)).date(),
+        start_time=time(8, tzinfo=UTC),
+        end_time=time(18, tzinfo=UTC),
+        end_date=None,
+        earliest_booking=1440,
+        farthest_booking=20160,
+        slot_duration=30,
+        booking_confirmation=booking_confirmation,
+    )
+    attendee = make_attendee()
+    appointment = make_appointment(calendar.id, status=models.AppointmentStatus.closed, slots=[])
+    slot = make_appointment_slot(
+        appointment_id=appointment.id,
+        start=start,
+        duration=30,
+        attendee_id=attendee.id,
+        booking_status=models.BookingStatus.booked,
+    )[0]
+    with with_db() as db:
+        # Bring the objects to our db session to capture their ids and link
+        # the slot to the schedule
+        db.add(slot)
+        db.add(appointment)
+        slot.schedule_id = schedule.id
+        db.commit()
+        ids = {
+            'calendar_id': calendar.id,
+            'schedule_id': schedule.id,
+            'appointment_id': appointment.id,
+            'appointment_uuid': str(appointment.uuid),
+            'slot_id': slot.id,
+            'attendee_id': attendee.id,
+        }
+    return ids
+
+
+def _modify_payload(slot_id, new_start, title='Modified Appointment', notes='We need to move this.'):
+    return schemas.AppointmentModifyRequest(title=title, slot_id=slot_id, start=new_start, notes=notes).model_dump(
+        mode='json'
+    )
+
+
+class TestModifyAppointment:
+    """Tests for the owner-facing endpoint PUT /apmt/{id}/modify"""
+
+    @pytest.fixture
+    def mock_connector(self, monkeypatch):
+        class MockCaldavConnector:
+            @staticmethod
+            def get_busy_time(self, calendar_ids, start, end):
+                return []
+
+            @staticmethod
+            def bust_cached_events(self, all_calendars=False):
+                pass
+
+        monkeypatch.setattr(CalDavConnector, 'get_busy_time', MockCaldavConnector.get_busy_time)
+        monkeypatch.setattr(CalDavConnector, 'bust_cached_events', MockCaldavConnector.bust_cached_events)
+
+    def test_modify_booked_slot(
+        self,
+        mock_connector,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        start = _next_weekday_start()
+        new_start = start + timedelta(hours=2)
+        ids = _setup_booked_booking(
+            with_db,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+            start.replace(tzinfo=None),
+        )
+
+        response = with_client.put(
+            f'/apmt/{ids["appointment_id"]}/modify',
+            json=_modify_payload(ids['slot_id'], new_start),
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()['title'] == 'Modified Appointment'
+
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            assert db_slot.start == new_start.replace(tzinfo=None)
+            assert db_slot.booking_status == models.BookingStatus.modified
+            # The original start is preserved for a potential revert, and the
+            # booker got a fresh decision token with a one day expiry
+            assert db_slot.modified_from_start == start.replace(tzinfo=None)
+            assert db_slot.booking_tkn is not None
+            assert db_slot.booking_expires_at > datetime.now()
+            assert db_slot.booking_expires_at < datetime.now() + timedelta(days=1, hours=1)
+
+    def test_modify_onto_db_booked_slot_is_refused(
+        self,
+        mock_connector,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        start = _next_weekday_start()
+        new_start = start + timedelta(hours=2)
+        ids = _setup_booked_booking(
+            with_db,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+            start.replace(tzinfo=None),
+        )
+
+        # Another booked slot on the same schedule already occupies the target time
+        other_appointment = make_appointment(ids['calendar_id'], status=models.AppointmentStatus.closed, slots=[])
+        other_slot = make_appointment_slot(
+            appointment_id=other_appointment.id,
+            start=new_start.replace(tzinfo=None),
+            duration=30,
+            attendee_id=ids['attendee_id'],
+            booking_status=models.BookingStatus.booked,
+        )[0]
+        with with_db() as db:
+            db.add(other_slot)
+            other_slot.schedule_id = ids['schedule_id']
+            db.commit()
+
+        response = with_client.put(
+            f'/apmt/{ids["appointment_id"]}/modify',
+            json=_modify_payload(ids['slot_id'], new_start),
+            headers=auth_headers,
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()['detail']['id'] == validation.SlotAlreadyTakenException.id_code
+
+        # The original booking is untouched
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            assert db_slot.start == start.replace(tzinfo=None)
+            assert db_slot.booking_status == models.BookingStatus.booked
+            assert db_slot.modified_from_start is None
+
+    def test_modify_onto_remote_busy_slot_is_refused(
+        self,
+        monkeypatch,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        start = _next_weekday_start()
+        new_start = start + timedelta(hours=2)
+
+        class MockCaldavConnector:
+            @staticmethod
+            def get_busy_time(self, calendar_ids, range_start, range_end):
+                # The target time is blocked by an event on the remote calendar
+                return [{'start': new_start, 'end': new_start + timedelta(minutes=30)}]
+
+            @staticmethod
+            def bust_cached_events(self, all_calendars=False):
+                pass
+
+        monkeypatch.setattr(CalDavConnector, 'get_busy_time', MockCaldavConnector.get_busy_time)
+        monkeypatch.setattr(CalDavConnector, 'bust_cached_events', MockCaldavConnector.bust_cached_events)
+
+        ids = _setup_booked_booking(
+            with_db,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+            start.replace(tzinfo=None),
+        )
+
+        response = with_client.put(
+            f'/apmt/{ids["appointment_id"]}/modify',
+            json=_modify_payload(ids['slot_id'], new_start),
+            headers=auth_headers,
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()['detail']['id'] == validation.SlotAlreadyTakenException.id_code
+
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            assert db_slot.start == start.replace(tzinfo=None)
+            assert db_slot.booking_status == models.BookingStatus.booked
+
+    def test_availability_for_day(
+        self,
+        monkeypatch,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        start = _next_weekday_start()
+
+        class MockCaldavConnector:
+            @staticmethod
+            def get_busy_time(self, calendar_ids, range_start, range_end):
+                # Block the 10:00 slot on the remote calendar
+                return [{'start': start, 'end': start + timedelta(minutes=30)}]
+
+            @staticmethod
+            def bust_cached_events(self, all_calendars=False):
+                pass
+
+        monkeypatch.setattr(CalDavConnector, 'get_busy_time', MockCaldavConnector.get_busy_time)
+        monkeypatch.setattr(CalDavConnector, 'bust_cached_events', MockCaldavConnector.bust_cached_events)
+
+        _setup_booked_booking(
+            with_db,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+            start.replace(tzinfo=None),
+        )
+
+        response = with_client.get(
+            f'/schedule/availability_for_day?date={start.date().isoformat()}',
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+
+        returned_starts = [datetime.fromisoformat(s['start']) for s in response.json()]
+        assert len(returned_starts) > 0
+        # All returned slots are on the requested day
+        assert all(s.date() == start.date() for s in returned_starts)
+        # The remote-blocked slot is not offered, the following one is
+        assert start not in returned_starts
+        assert start + timedelta(minutes=30) in returned_starts
+
+    def test_modify_appointment_not_found(self, mock_connector, with_client):
+        response = with_client.put(
+            '/apmt/99999/modify',
+            json=_modify_payload(1, _next_weekday_start()),
+            headers=auth_headers,
+        )
+        assert response.status_code == 404, response.text
+
+    def test_modify_appointment_not_authorized(
+        self,
+        mock_connector,
+        with_client,
+        with_db,
+        make_basic_subscriber,
+        make_caldav_calendar,
+        make_appointment,
+    ):
+        # An appointment owned by another subscriber
+        other = make_basic_subscriber()
+        other_calendar = make_caldav_calendar(other.id, connected=True)
+        other_appointment = make_appointment(other_calendar.id)
+        with with_db() as db:
+            other_slot_id = db.query(models.Slot).filter(models.Slot.appointment_id == other_appointment.id).first().id
+
+        response = with_client.put(
+            f'/apmt/{other_appointment.id}/modify',
+            json=_modify_payload(other_slot_id, _next_weekday_start()),
+            headers=auth_headers,
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()['detail']['id'] == 'APPOINTMENT_NOT_AUTH'
+
+
+class TestDecideScheduleAvailabilityModify:
+    """Tests for the booker-facing endpoint PUT /schedule/public/availability/modify"""
+
+    @pytest.fixture
+    def mock_connector(self, monkeypatch):
+        class MockCaldavConnector:
+            @staticmethod
+            def get_busy_time(self, calendar_ids, start, end):
+                return []
+
+            @staticmethod
+            def bust_cached_events(self, all_calendars=False):
+                pass
+
+        monkeypatch.setattr(CalDavConnector, 'get_busy_time', MockCaldavConnector.get_busy_time)
+        monkeypatch.setattr(CalDavConnector, 'bust_cached_events', MockCaldavConnector.bust_cached_events)
+
+    def _setup_modified_booking(
+        self,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        """A booked slot that the owner has proposed a modification for.
+
+        Returns (ids, old_start, new_start, token) with naive UTC starts.
+        The schedule requires booking confirmation, so these tests also prove
+        that a modification does not re-enter owner approval.
+        """
+        start = _next_weekday_start()
+        new_start = start + timedelta(hours=2)
+        ids = _setup_booked_booking(
+            with_db,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+            start.replace(tzinfo=None),
+            booking_confirmation=True,
+        )
+
+        response = with_client.put(
+            f'/apmt/{ids["appointment_id"]}/modify',
+            json=_modify_payload(ids['slot_id'], new_start),
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+
+        with with_db() as db:
+            token = db.get(models.Slot, ids['slot_id']).booking_tkn
+        assert token is not None
+
+        return ids, start.replace(tzinfo=None), new_start.replace(tzinfo=None), token
+
+    @staticmethod
+    def _decide_payload(slot_id, token, confirmed):
+        return schemas.AvailabilitySlotModify(slot_id=slot_id, slot_token=token, confirmed=confirmed).model_dump()
+
+    def test_confirm_modification_moves_remote_event(
+        self,
+        monkeypatch,
+        mock_connector,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        saved_events = []
+
+        def fake_save_event(
+            self,
+            event,
+            attendee=None,
+            organizer=None,
+            organizer_email=None,
+            send_google_notification=False,
+            booking_confirmation=False,
+        ):
+            saved_events.append(event)
+            return event
+
+        monkeypatch.setattr(CalDavConnector, 'save_event', fake_save_event)
+
+        ids, old_start, new_start, token = self._setup_modified_booking(
+            with_db,
+            with_client,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+        )
+
+        response = with_client.put(
+            '/schedule/public/availability/modify',
+            json=self._decide_payload(ids['slot_id'], token, True),
+        )
+        assert response.status_code == 200, response.text
+
+        # The remote event was re-saved at the new time under the same identity
+        assert len(saved_events) == 1
+        assert saved_events[0].start == new_start.replace(tzinfo=timezone.utc)
+        assert str(saved_events[0].uuid) == ids['appointment_uuid']
+
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            # Booked at the new time without re-entering owner approval, and
+            # the modification state is cleared
+            assert db_slot.booking_status == models.BookingStatus.booked
+            assert db_slot.start == new_start
+            assert db_slot.modified_from_start is None
+            assert db_slot.booking_tkn is None
+            assert db_slot.booking_expires_at is None
+
+    def test_cancel_modification_deletes_remote_event(
+        self,
+        monkeypatch,
+        mock_connector,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        deleted_uids = []
+
+        def fake_delete_event(self, uid, *args, **kwargs):
+            deleted_uids.append(uid)
+            return True
+
+        monkeypatch.setattr(CalDavConnector, 'delete_event', fake_delete_event)
+
+        ids, old_start, new_start, token = self._setup_modified_booking(
+            with_db,
+            with_client,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+        )
+
+        response = with_client.put(
+            '/schedule/public/availability/modify',
+            json=self._decide_payload(ids['slot_id'], token, False),
+        )
+        assert response.status_code == 200, response.text
+
+        # The remote event was deleted
+        assert deleted_uids == [ids['appointment_uuid']]
+
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            assert db_slot.booking_status == models.BookingStatus.cancelled
+            assert db_slot.modified_from_start is None
+            assert db_slot.booking_tkn is None
+
+    def test_decision_with_wrong_token_is_not_found(
+        self,
+        mock_connector,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        ids, old_start, new_start, token = self._setup_modified_booking(
+            with_db,
+            with_client,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+        )
+
+        response = with_client.put(
+            '/schedule/public/availability/modify',
+            json=self._decide_payload(ids['slot_id'], 'wrong-token', True),
+        )
+        assert response.status_code == 404, response.text
+
+        # The modification is still undecided
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            assert db_slot.booking_status == models.BookingStatus.modified
+            assert db_slot.start == new_start
+
+    def test_decision_after_expiry_reverts_modification(
+        self,
+        mock_connector,
+        with_db,
+        with_client,
+        make_caldav_calendar,
+        make_schedule,
+        make_appointment,
+        make_appointment_slot,
+        make_attendee,
+    ):
+        ids, old_start, new_start, token = self._setup_modified_booking(
+            with_db,
+            with_client,
+            make_caldav_calendar,
+            make_schedule,
+            make_appointment,
+            make_appointment_slot,
+            make_attendee,
+        )
+
+        # Expire the modification token
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            db_slot.booking_expires_at = datetime.now() - timedelta(minutes=5)
+            db.commit()
+
+        response = with_client.put(
+            '/schedule/public/availability/modify',
+            json=self._decide_payload(ids['slot_id'], token, True),
+        )
+        assert response.status_code == 404, response.text
+
+        # The slot reverted to the original booking
+        with with_db() as db:
+            db_slot = db.get(models.Slot, ids['slot_id'])
+            assert db_slot.booking_status == models.BookingStatus.booked
+            assert db_slot.start == old_start
+            assert db_slot.modified_from_start is None
+            assert db_slot.booking_tkn is None
+            assert db_slot.booking_expires_at is None
