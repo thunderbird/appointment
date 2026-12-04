@@ -18,6 +18,28 @@ def get(db: Session, slot_id: int) -> models.Slot | None:
     return None
 
 
+def get_for_update(db: Session, slot_id: int) -> models.Slot | None:
+    """retrieve slot by id, re-reading its current database state
+
+    Unlike get(), this bypasses the session's identity map
+    (populate_existing) and takes the row lock where the dialect
+    supports it (with_for_update), so a status written by a concurrent
+    transaction is seen instead of a stale in-session copy. The lock is
+    restricted to the slots table (of=models.Slot): Slot.appointment
+    and Slot.attendee are joined-loaded, and PostgreSQL rejects
+    FOR UPDATE on the nullable side of those outer joins.
+    """
+    if slot_id:
+        return (
+            db.query(models.Slot)
+            .filter(models.Slot.id == slot_id)
+            .populate_existing()
+            .with_for_update(of=models.Slot)
+            .first()
+        )
+    return None
+
+
 def get_by_subscriber(db: Session, subscriber_id: int):
     """retrieve list of slots by subscriber id"""
 
@@ -66,6 +88,45 @@ def exists_on_schedule(db: Session, slot: schemas.SlotBase, schedule_id: int):
         .first()
     )
     return db_slot is not None
+
+
+def get_expired_holds(db: Session, now) -> list[models.Slot]:
+    """retrieve all slots whose booking request expired undecided
+
+    A hold is a slot still waiting for the owner's decision
+    (booking_status == requested) whose decision window
+    (booking_expires_at) has passed. Confirmed bookings are never
+    returned.
+    """
+    return (
+        db.query(models.Slot)
+        .filter(models.Slot.booking_status == models.BookingStatus.requested)
+        .filter(models.Slot.booking_expires_at.isnot(None))
+        .filter(models.Slot.booking_expires_at < now)
+        .all()
+    )
+
+
+def expire(db: Session, slot_id: int) -> models.Slot | None:
+    """Mark a requested slot as expired, clearing its booking token.
+
+    Only transitions slots that are still undecided (requested); the
+    caller is responsible for deleting the remote hold event first, so
+    the database state never claims an expiry the calendar doesn't
+    reflect. The slot is re-read with get_for_update() so a decision
+    committed by a concurrent request is honoured instead of a stale
+    in-session copy.
+    """
+    db_slot = get_for_update(db, slot_id)
+    if not db_slot or db_slot.booking_status != models.BookingStatus.requested:
+        return None
+
+    db_slot.booking_status = models.BookingStatus.expired
+    db_slot.booking_tkn = None
+    db_slot.booking_expires_at = None
+    db.commit()
+    db.refresh(db_slot)
+    return db_slot
 
 
 def book(db: Session, slot_id: int) -> models.Slot | None:

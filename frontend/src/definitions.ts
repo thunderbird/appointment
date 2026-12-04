@@ -55,6 +55,7 @@ export enum BookingStatus {
   Declined = 4,
   Cancelled = 5,
   Modified = 6,
+  Expired = 7,
 }
 
 export enum BookingsFilterOptions {

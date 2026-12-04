@@ -136,6 +136,35 @@ reject-mail-html-badge = Declined
 reject-mail-plain = { $owner_name } denied your booking request for { $day } at { $time_range } { $timezone }.
                     {-brand-footer}
 
+## Expired Appointment
+
+# Owner notice: a booking request lapsed without a decision
+hold-expired-subject = A booking request from { $name } expired undecided
+# Variables:
+# $name (String) - Name of the person requesting the booking
+# $email (String) - Email of the person requesting the booking
+# $date (String) - Date of the requested appointment
+hold-expired-plain = { $name } ({ $email }) requested { $date }, but the request expired without a decision. The held time slot has been released.
+hold-expired-html-heading-name = { $name }
+hold-expired-html-heading-email = ({ $email })
+hold-expired-html-heading-text = requested time in { $schedule_name }, but the request expired without a decision:
+hold-expired-html-time = { $duration } mins
+
+# Booker notice: their booking request lapsed without a decision
+expired-mail-subject = Booking request expired
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+# $owner_email (String) - Email of the person who owns the schedule
+expired-mail-html-heading = The following booking request EXPIRED before { $owner_name } ({ $owner_email }) could decide on it.
+expired-mail-html-badge = Expired
+# Variables:
+# $owner_name (String) - Name of the person who owns the schedule
+# $day (String) - Localized date of the requested appointment
+# $time_range (String) - Time range of the requested appointment (e.g. "2:00PM - 2:30PM")
+# $timezone (String) - Timezone abbreviation (e.g. "(CET)")
+expired-mail-plain = Your booking request for { $day } at { $time_range } { $timezone } expired before { $owner_name } could decide on it. The held time slot has been released; please submit a new request if you still need an appointment.
+                    {-brand-footer}
+
 ## Pending Appointment
 
 pending-mail-subject = Your booking request is pending approval

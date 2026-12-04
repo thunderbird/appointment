@@ -42,6 +42,7 @@ calendar-sync-fail = An error occurred while syncing calendars. Please try again
 calendar-not-active = The calendar connection is not active.
 slot-not-found = There are no available time slots to book.
 slot-already-taken = The time slot you have selected is no longer available. Please try again.
+slot-expired = This booking request has expired. Please submit a new request if you still need an appointment.
 slot-invalid-email = The email you have provided was not valid. Please try again.
 not-in-allow-list = Your email is not in the allow list.
 schedule-availability-invalid = The custom availability is not valid. Please check all time values. 

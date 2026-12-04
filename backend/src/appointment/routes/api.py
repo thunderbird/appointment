@@ -27,7 +27,7 @@ from ..dependencies.zoom import get_zoom_client
 from ..dependencies.auth import get_subscriber
 from ..dependencies.database import get_db, get_redis
 from ..exceptions import validation
-from ..exceptions.calendar import EventNotDeletedException
+from ..exceptions.calendar import EventNotDeletedException, EventNotFoundException
 from ..exceptions.validation import RemoteCalendarConnectionError, EventCouldNotBeDeleted
 from ..l10n import l10n
 
@@ -598,5 +598,8 @@ def cancel_my_appointment(
 
     try:
         remote_calendar_connection.delete_event(uid=uuid)
+    except EventNotFoundException:
+        # The event is already gone; cancellation reaches the same end state.
+        pass
     except EventNotDeletedException:
         raise EventCouldNotBeDeleted

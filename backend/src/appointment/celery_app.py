@@ -76,6 +76,10 @@ def create_celery_app() -> Celery:
                     'task': 'appointment.tasks.zoom.refresh_zoom_tokens',
                     'schedule': zoom_token_renew_interval,
                 },
+                'expire-holds': {
+                    'task': 'appointment.tasks.slots.expire_holds',
+                    'schedule': 3600.0,
+                },
             },
         }
     )

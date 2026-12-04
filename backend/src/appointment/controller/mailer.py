@@ -391,20 +391,33 @@ class ConfirmationMail(BaseBookingMail):
         )
 
 
-class CancelMail(Mailer):
+class BaseBookerMail(Mailer):
+    """Base class for emails to the bookee about their booking request.
+
+    Booker-facing mails share the same shape: owner/attendee/schedule
+    fields, a localized date and time range, and clock + status icons.
+    Subclasses only declare what differs: the l10n keys, the template,
+    the status icon, and (for cancellations) the calendar method.
+    """
+
+    subject_key = ''
+    plain_key = ''
+    template = ''
+    status_icon = 'check-circle-error.png'
+    status_icon_cid = 'triangle_icon_cid'
+    calendar_method = None
+
     def __init__(self, owner_name, owner_email, attendee_email, schedule_name, date, duration, *args, **kwargs):
-        """Init Mailer with cancel specific defaults
-        To: Bookee
-        Reply-To: Event owner
-        """
         self.owner_name = owner_name
         self.owner_email = owner_email
         self.attendee_email = attendee_email
         self.schedule_name = schedule_name
         self.date = date
         self.duration = duration
-        default_kwargs = {'subject': l10n('cancel-mail-subject', lang=kwargs.get('lang'))}
-        super(CancelMail, self).__init__(*args, **default_kwargs, **kwargs)
+        default_kwargs = {'subject': l10n(self.subject_key, lang=kwargs.get('lang'))}
+        super().__init__(*args, **default_kwargs, **kwargs)
+        if self.calendar_method is not None:
+            self.method = self.calendar_method
 
         # Localize date and time
         self.time_format = l10n('time-format', lang=self.lang)
@@ -424,8 +437,8 @@ class CancelMail(Mailer):
 
         with open(f'{path}/clock.png', 'rb') as fh:
             clock_icon = fh.read()
-        with open(f'{path}/check-circle-error.png', 'rb') as fh:
-            error_icon = fh.read()
+        with open(f'{path}/{self.status_icon}', 'rb') as fh:
+            status_icon = fh.read()
 
         return [
             *super()._attachments(),
@@ -436,101 +449,20 @@ class CancelMail(Mailer):
             ),
             Attachment(
                 mime=('image', 'png'),
-                filename='check-circle-error.png',
-                data=error_icon,
+                filename=self.status_icon,
+                data=status_icon,
             ),
         ]
 
     def text(self):
         return l10n(
-            'cancel-mail-plain',
-            {
-                'owner_name': self.owner_name,
-                'day': self.day,
-                'time_range': self.time_range,
-                'timezone': self.timezone,
-            },
-            lang=self.lang,
-        )
-
-    def html(self):
-        return get_template('cancelled.jinja2').render(
-            owner_name=self.owner_name,
-            owner_email=self.owner_email,
-            attendee_email=self.attendee_email,
-            schedule_name=self.schedule_name,
-            day=self.day,
-            start_time=self.date.strftime(self.time_format),
-            timezone=self.timezone,
-            duration=self.duration,
-            lang=self.lang,
-            # Image cids
-            tbpro_logo_cid=self._attachments()[0].filename,
-            clock_icon_cid=self._attachments()[2].filename,
-            triangle_icon_cid=self._attachments()[3].filename,
-        )
-
-
-class RejectionMail(Mailer):
-    def __init__(self, owner_name, owner_email, attendee_email, schedule_name, date, duration, *args, **kwargs):
-        """Init Mailer with rejection specific defaults
-        To: Bookee
-        Reply-To: Event owner
-        """
-        self.owner_name = owner_name
-        self.owner_email = owner_email
-        self.attendee_email = attendee_email
-        self.schedule_name = schedule_name
-        self.date = date
-        self.duration = duration
-        default_kwargs = {'subject': l10n('reject-mail-subject', lang=kwargs.get('lang'))}
-        super(RejectionMail, self).__init__(*args, **default_kwargs, **kwargs)
-        self.method = 'CANCEL'
-
-        # Localize date and time
-        self.time_format = l10n('time-format', lang=self.lang)
-        if self.time_format == 'time-format':
-            self.time_format = '%I:%M %p'
-
-        date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
-        self.timezone = ''
-        if self.date.tzinfo:
-            self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
-
-    def _attachments(self):
-        """Icons for the message body"""
-        path = os.path.join(BASE_PATH, 'templates/assets/img/icons')
-
-        with open(f'{path}/clock.png', 'rb') as fh:
-            clock_icon = fh.read()
-        with open(f'{path}/check-circle-error.png', 'rb') as fh:
-            error_icon = fh.read()
-
-        return [
-            *super()._attachments(),
-            Attachment(
-                mime=('image', 'png'),
-                filename='clock.png',
-                data=clock_icon,
-            ),
-            Attachment(
-                mime=('image', 'png'),
-                filename='check-circle-error.png',
-                data=error_icon,
-            ),
-        ]
-
-    def text(self):
-        return l10n(
-            'reject-mail-plain',
+            self.plain_key,
             {'owner_name': self.owner_name, 'day': self.day, 'time_range': self.time_range, 'timezone': self.timezone},
             lang=self.lang,
         )
 
     def html(self):
-        return get_template('rejected.jinja2').render(
+        return get_template(self.template).render(
             owner_name=self.owner_name,
             owner_email=self.owner_email,
             attendee_email=self.attendee_email,
@@ -543,82 +475,43 @@ class RejectionMail(Mailer):
             # Image cids
             tbpro_logo_cid=self._attachments()[0].filename,
             clock_icon_cid=self._attachments()[2].filename,
-            triangle_icon_cid=self._attachments()[3].filename,
+            **{self.status_icon_cid: self._attachments()[3].filename},
         )
 
 
-class PendingRequestMail(Mailer):
-    def __init__(self, owner_name, owner_email, attendee_email, schedule_name, date, duration, *args, **kwargs):
-        """Init Mailer with pending-request specific defaults
-        To: Bookee
-        """
-        self.owner_name = owner_name
-        self.owner_email = owner_email
-        self.attendee_email = attendee_email
-        self.schedule_name = schedule_name
-        self.date = date
-        self.duration = duration
-        default_kwargs = {'subject': l10n('pending-mail-subject', lang=kwargs.get('lang'))}
-        super(PendingRequestMail, self).__init__(*args, **default_kwargs, **kwargs)
+class CancelMail(BaseBookerMail):
+    """Mailer with cancel specific defaults
+    To: Bookee
+    Reply-To: Event owner
+    """
 
-        # Localize date and time
-        self.time_format = l10n('time-format', lang=self.lang)
-        if self.time_format == 'time-format':
-            self.time_format = '%I:%M %p'
+    subject_key = 'cancel-mail-subject'
+    plain_key = 'cancel-mail-plain'
+    template = 'cancelled.jinja2'
 
-        date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
-        self.timezone = ''
-        if self.date.tzinfo:
-            self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
 
-    def _attachments(self):
-        """Icons for the message body"""
-        path = os.path.join(BASE_PATH, 'templates/assets/img/icons')
+class RejectionMail(BaseBookerMail):
+    """Mailer with rejection specific defaults
+    To: Bookee
+    Reply-To: Event owner
+    """
 
-        with open(f'{path}/clock.png', 'rb') as fh:
-            clock_icon = fh.read()
-        with open(f'{path}/check-circle-warning.png', 'rb') as fh:
-            warning_icon = fh.read()
+    subject_key = 'reject-mail-subject'
+    plain_key = 'reject-mail-plain'
+    template = 'rejected.jinja2'
+    calendar_method = 'CANCEL'
 
-        return [
-            *super()._attachments(),
-            Attachment(
-                mime=('image', 'png'),
-                filename='clock.png',
-                data=clock_icon,
-            ),
-            Attachment(
-                mime=('image', 'png'),
-                filename='check-circle-warning.png',
-                data=warning_icon,
-            ),
-        ]
 
-    def text(self):
-        return l10n(
-            'pending-mail-plain',
-            {'owner_name': self.owner_name, 'day': self.day, 'time_range': self.time_range, 'timezone': self.timezone},
-            lang=self.lang,
-        )
+class PendingRequestMail(BaseBookerMail):
+    """Mailer with pending-request specific defaults
+    To: Bookee
+    """
 
-    def html(self):
-        return get_template('pending.jinja2').render(
-            owner_name=self.owner_name,
-            owner_email=self.owner_email,
-            attendee_email=self.attendee_email,
-            schedule_name=self.schedule_name,
-            day=self.day,
-            start_time=self.date.strftime(self.time_format),
-            timezone=self.timezone,
-            duration=self.duration,
-            lang=self.lang,
-            # Image cids
-            tbpro_logo_cid=self._attachments()[0].filename,
-            clock_icon_cid=self._attachments()[2].filename,
-            warning_icon_cid=self._attachments()[3].filename,
-        )
+    subject_key = 'pending-mail-subject'
+    plain_key = 'pending-mail-plain'
+    template = 'pending.jinja2'
+    status_icon = 'check-circle-warning.png'
+    status_icon_cid = 'warning_icon_cid'
 
 
 class NewBookingMail(BaseBookingMail):
@@ -658,3 +551,52 @@ class NewBookingMail(BaseBookingMail):
             calendar_icon_cid=self._attachments()[1].filename,
             clock_icon_cid=self._attachments()[2].filename,
         )
+
+
+class HoldExpiredMail(BaseBookingMail):
+    def __init__(self, name, email, date, duration, schedule_name, *args, **kwargs):
+        """Init Mailer with hold-expired specific defaults
+        To: Event owner — a booking request lapsed without a decision
+        """
+        self.schedule_name = schedule_name
+        default_kwargs = {'subject': l10n('hold-expired-subject', {'name': name}, lang=kwargs.get('lang'))}
+        super().__init__(name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs)
+
+    def text(self):
+        return l10n(
+            'hold-expired-plain',
+            {
+                'name': self.name,
+                'email': self.email,
+                'date': self.date,
+            },
+            lang=self.lang,
+        )
+
+    def html(self):
+        return get_template('hold_expired.jinja2').render(
+            name=self.name,
+            email=self.email,
+            time_range=self.time_range,
+            timezone=self.timezone,
+            day=self.day,
+            duration=self.duration,
+            schedule_name=self.schedule_name,
+            lang=self.lang,
+            # Image cids
+            tbpro_logo_cid=self._attachments()[0].filename,
+            calendar_icon_cid=self._attachments()[1].filename,
+            clock_icon_cid=self._attachments()[2].filename,
+        )
+
+
+class HoldExpiredBookerMail(BaseBookerMail):
+    """Mailer with hold-expired specific defaults
+    To: Bookee — their booking request lapsed without a decision
+    Reply-To: Event owner
+    """
+
+    subject_key = 'expired-mail-subject'
+    plain_key = 'expired-mail-plain'
+    template = 'hold_expired_booker.jinja2'
+    calendar_method = 'CANCEL'

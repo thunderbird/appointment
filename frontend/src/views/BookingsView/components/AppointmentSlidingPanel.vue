@@ -66,6 +66,11 @@ const bookingStatusInfo = computed(() => {
         label: t('label.modifyConfirmationRequested'),
         color: 'status-modified',
       };
+    case BookingStatus.Expired:
+      return {
+        label: t('label.expired'),
+        color: 'status-unconfirmed',
+      };
     default:
       return {
         label: t('label.unconfirmed'),
@@ -202,7 +207,7 @@ defineExpose({
         </danger-button>
       </div>
       <div
-        v-else-if="isExpired || status === BookingStatus.Cancelled || status === BookingStatus.Declined"
+        v-else-if="isExpired || status === BookingStatus.Cancelled || status === BookingStatus.Declined || status === BookingStatus.Expired"
         class="cta-single"
       >
         <danger-button class="btn-deny" @click="deleteAppointment()" :title="t('label.delete')">

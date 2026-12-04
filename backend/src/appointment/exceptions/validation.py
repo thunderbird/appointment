@@ -221,6 +221,16 @@ class SlotAlreadyTakenException(APIException):
         return l10n('slot-already-taken')
 
 
+class SlotExpiredException(APIException):
+    """Raise when a booking request's decision window has expired"""
+
+    id_code = 'SLOT_EXPIRED'
+    status_code = 410
+
+    def get_msg(self):
+        return l10n('slot-expired')
+
+
 class SlotNotAuthorizedException(APIException):
     """Raise when a slot is owned by someone else during route validation"""
 
