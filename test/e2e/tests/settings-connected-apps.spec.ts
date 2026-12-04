@@ -14,11 +14,7 @@ import {
 
 let settingsPage: SettingsPage;
 
-/**
- * Authenticate for the current platform and open Connected Applications.
- * Keeping setup in a helper lets the desktop-only dropdown test skip mobile
- * from its test body before any sign-in or navigation work is performed.
- */
+/** Authenticate for the current platform and open Connected Applications. */
 const setupConnectedApps = async (page: Page, projectName: string) => {
   const testPlatform = getTestPlatform(projectName);
 
@@ -113,16 +109,7 @@ test.describe('connected applications settings', {
   });
 
   test.describe('calendar connection dropdown', () => {
-    // Locator collection operations used below are not supported by the
-    // BrowserStack iOS Playwright implementation. Keep this existing coverage
-    // desktop-only. The body-level skip has access to testInfo and runs before
-    // the explicit setup helper, so mobile does no authentication work here.
-
     test('only shows for calendars with a different external connection than the default', async ({ page }, testInfo) => {
-      test.skip(
-        getTestPlatform(testInfo.project.name) !== 'desktop',
-        'Calendar collection assertions are supported only on desktop browsers',
-      );
       await setupConnectedApps(page, testInfo.project.name);
 
       await expect(settingsPage.connectedAppsHdr).toBeVisible({ timeout: TIMEOUT_30_SECONDS });
