@@ -9,7 +9,7 @@ overrides:
   postcss-selector-parser@<7.1.6: ^7.1.6
   glob@>=9.0.0 <14.0.2: ^14.0.2
   vue-i18n@<11.4.24: ^11.4.24
-  '@intlify/core-base@<11.4.24': ^11.4.24
+  '@intlify/core-base@<11.4.24': 11.4.24
 
 importers:
 
