@@ -57,9 +57,7 @@ test.describe('book an appointment', () => {
     const testPlatform = getTestPlatform(projectName);
 
     // Pass the original project name through to the page objects and sign-in
-    // helper. They use it for existing platform-specific interaction handling:
-    // Android sometimes requires forced clicks, while iOS does not support all
-    // of Playwright's scrolling operations on the BrowserStack real device.
+    // helper for platform-specific interactions on BrowserStack real devices.
     const bookingPage = new BookingPage(page, projectName);
     const dashboardPage = new DashboardPage(page, projectName);
     const tbAcctsPage = new TBAcctsPage(page);
@@ -128,8 +126,7 @@ test.describe('book an appointment', () => {
     const selectedSlot = await bookingPage.selectAvailableBookingSlot(APPT_DISPLAY_NAME);
     console.log(`selected appointment time slot: ${selectedSlot}`);
 
-    // All platforms are anonymous at this point, so use the same form-filling
-    // path. BookingPage.finishBooking retains the Android forced-click workaround.
+    // All platforms are anonymous at this point, so fill in the booker's details.
     await bookingPage.finishBooking(APPT_BOOKEE_NAME, APPT_BOOKEE_EMAIL);
 
     // window.scrollTo is supported by all targets and avoids the unsupported

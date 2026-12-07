@@ -1,10 +1,11 @@
 import { expect } from '@playwright/test';
 import { type Page, type Locator } from '@playwright/test';
-import { APPT_MY_SHARE_LINK, APPT_SHORT_SHARE_LINK_PREFIX, APPT_LONG_SHARE_LINK_PREFIX, TIMEOUT_30_SECONDS, APPT_TIMEZONE_SETTING_PRIMARY, TIMEOUT_2_SECONDS } from '../const/constants';
+import { APPT_MY_SHARE_LINK, APPT_SHORT_SHARE_LINK_PREFIX, APPT_LONG_SHARE_LINK_PREFIX, TIMEOUT_30_SECONDS, TIMEOUT_60_SECONDS } from '../const/constants';
+import { getTestPlatform } from '../utils/utils';
 
 export class BookingPage {
   readonly page: Page;
-  readonly testPlatform: String;
+  readonly testPlatform: string;
   readonly titleText: Locator;
   readonly bookingPageTimeZoneFooter: Locator;
   readonly bookATimeToMeetText: Locator;
@@ -143,7 +144,7 @@ export class BookingPage {
   async finishBooking(bookerName: string, bookerEmail: string) {
     await this.bookSelectionNameInput.fill(bookerName);
     await this.bookSelectionEmailInput.fill(bookerEmail);
-    const isIOS = this.testPlatform.toLowerCase().includes('ios');
+    const platform = getTestPlatform(this.testPlatform);
 
     // Confirm that the custom text-input components have received the values
     // before submitting. This is especially useful for the shared anonymous
@@ -151,24 +152,36 @@ export class BookingPage {
     // component's bookEvent handler will send the booking request. BrowserStack
     // iOS does not implement Playwright's `toHaveValue` assertion, so retain
     // these checks everywhere except that platform.
-    if (!isIOS) {
+    if (platform !== 'ios') {
       await expect(this.bookSelectionNameInput).toHaveValue(bookerName);
       await expect(this.bookSelectionEmailInput).toHaveValue(bookerEmail);
     }
+
+    if (platform === 'android') {
+      // blur() removes focus from the email field so Android can dismiss the on-screen keyboard.
+      // The keyboard can cover the booking button or shift it while Playwright tries to click.
+      await this.bookSelectionEmailInput.blur();
+      const [response] = await Promise.all([
+        this.page.waitForResponse((response) => (
+          response.request().method() === 'PUT' &&
+          new URL(response.url()).pathname.endsWith('/schedule/public/availability/request')
+        ), { timeout: TIMEOUT_60_SECONDS }),
+        this.bookApptBtn.click(),
+      ]);
+      expect(response.ok(), `Booking request returned HTTP ${response.status()}`).toBe(true);
+      return;
+    }
+
     await expect(this.bookApptBtn).toBeVisible();
     await expect(this.bookApptBtn).toBeEnabled();
 
-    // BrowserStack iOS does not support Playwright's forced click reliably, so
-    // keep its normal click path. Android has historically required force, and
-    // the consolidated anonymous flow also needs it on desktop Firefox to make
-    // the services-ui PrimaryButton consistently dispatch its click handler.
-    if (isIOS) {
+    // BrowserStack iOS uses a normal click. Desktop Firefox relies on a forced
+    // click to consistently dispatch the services-ui PrimaryButton handler.
+    if (platform === 'ios') {
       await this.bookApptBtn.click();
     } else {
       await this.bookApptBtn.click({ force: true });
     }
-    // slight delay so on mobile we can see if any errors show up in BrowserStack test playback videos
-    await this.page.waitForTimeout(TIMEOUT_2_SECONDS);
   }
 
   /**
@@ -205,7 +218,7 @@ export class BookingPage {
    * Scroll the given element into view. The reason why we do this here is because playright doesn't yet supported this on ios.
    */
   async scrollIntoView(targetElement: Locator, timeout: number = 10000) {
-    if (!this.testPlatform.includes('ios')) {
+    if (getTestPlatform(this.testPlatform) !== 'ios') {
       await targetElement.scrollIntoViewIfNeeded({ timeout: timeout });
     }
   }
