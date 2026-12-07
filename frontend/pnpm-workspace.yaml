@@ -11,5 +11,8 @@ overrides:
   vue: 3.5.43
   postcss-selector-parser@<7.1.6: ^7.1.6
   glob@>=9.0.0 <14.0.2: ^14.0.2
-  vue-i18n@<11.4.14: ^11.4.14
-  "@intlify/core-base@<11.4.14": ^11.4.14
+  # GHSA-9qc3-h48f-7h96, GHSA-786j-gfwp-vhm5: services-ui 2.0.1 pins vue-i18n
+  # and @intlify/core-base 11.4.9 exactly. Remove both when
+  # @thunderbirdops/services-ui >= the first release after services-ui#369.
+  vue-i18n@<11.4.24: ^11.4.24
+  '@intlify/core-base@<11.4.24': ^11.4.24
