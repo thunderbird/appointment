@@ -524,6 +524,7 @@ resources:
             certificate_arn: arn:aws:acm:eu-central-1:768512802988:certificate/51a138de-01b0-4f91-a7ed-ecaadd901dc5
             port: 443
             protocol: HTTPS
+            ssl_policy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06
 
       services:
         celery:
