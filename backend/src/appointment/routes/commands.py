@@ -6,7 +6,6 @@ import os
 import typer
 from ..commands import (
     update_db,
-    download_legal,
     setup,
     generate_documentation_pages,
     renew_google_channels,
@@ -36,11 +35,6 @@ def cron_lock(lock_name):
 @router.command('update-db')
 def update_database():
     update_db.run()
-
-
-@router.command('download-legal')
-def download_legal_docs():
-    download_legal.run()
 
 
 @router.command('generate-docs')

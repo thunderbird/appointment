@@ -1,7 +1,7 @@
 import { config } from '@/config';
 import { defineAsyncComponent } from 'vue';
 import { isOidcAuth } from '@/composables/authSchemes';
-import { LOGIN_REDIRECT_KEY } from '@/definitions';
+import { LOGIN_REDIRECT_KEY, PRIVACY_POLICY_URL, TERMS_URL } from '@/definitions';
 import { RouteRecordRaw, createRouter, createWebHistory } from 'vue-router';
 import { userManager } from '@/composables/oidcUserManager';
 import { useUserStore } from '@/stores/user-store';
@@ -19,7 +19,6 @@ import PostLoginView from '@/views/PostLoginView.vue';
 const AvailabilityView = defineAsyncComponent(() => import('@/views/AvailabilityView/index.vue'));
 const BookingsView = defineAsyncComponent(() => import('@/views/BookingsView/index.vue'));
 const SettingsView = defineAsyncComponent(() => import('@/views/SettingsView/index.vue'));
-const LegalView = defineAsyncComponent(() => import('@/views/LegalView.vue'));
 const DocsView = defineAsyncComponent(() => import('@/views/DocsView.vue'));
 const SubscriberPanelView = defineAsyncComponent(() => import('@/views/admin/SubscriberPanelView.vue'));
 const FTUEView = defineAsyncComponent(() => import('@/views/FTUEView/index.vue'));
@@ -139,10 +138,13 @@ const routes: RouteRecordRaw[] = [
       window.location.href = redirectUrl;
     },
   },
+  // Privacy and terms pages live on tb.pro, keep these routes so old links still work
   {
     path: '/privacy',
     name: 'privacy',
-    component: LegalView,
+    component: () => {
+      window.location.href = PRIVACY_POLICY_URL;
+    },
     meta: {
       isPublic: true,
     },
@@ -150,7 +152,9 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/terms',
     name: 'terms',
-    component: LegalView,
+    component: () => {
+      window.location.href = TERMS_URL;
+    },
     meta: {
       isPublic: true,
     },
