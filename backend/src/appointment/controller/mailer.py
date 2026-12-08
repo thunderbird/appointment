@@ -18,7 +18,7 @@ from babel.dates import format_date
 from html import escape
 from fastapi.templating import Jinja2Templates
 
-from ..defines import BASE_PATH, FALLBACK_LOCALE
+from ..defines import BASE_PATH, FALLBACK_LOCALE, PRIVACY_POLICY_URL, TERMS_URL
 from ..l10n import l10n
 
 
@@ -31,6 +31,7 @@ def get_jinja():
     templates.env.lstrip_blocks = True
     templates.env.globals.update(l10n=l10n)
     templates.env.globals.update(homepage_url=os.getenv('FRONTEND_URL'))
+    templates.env.globals.update(privacy_policy_url=PRIVACY_POLICY_URL, terms_url=TERMS_URL)
 
     return templates
 

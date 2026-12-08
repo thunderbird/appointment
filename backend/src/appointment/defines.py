@@ -27,6 +27,10 @@ DEV_ONLY_HOSTNAMES = ('localhost', '127.0.0.1', '::1', '0.0.0.0')
 APP_NAME = 'Appointment'
 APP_NAME_SHORT = 'apmt'
 
+# External legal pages
+PRIVACY_POLICY_URL = 'https://tb.pro/privacy'
+TERMS_URL = 'https://tb.pro/terms'
+
 # Custom pydantic error types
 END_TIME_BEFORE_START_TIME_ERR = 'end_time_before_start_time'
 

@@ -16,6 +16,7 @@ from appointment.controller.mailer import (
     Attachment,
 )
 from appointment.database import schemas
+from appointment.defines import PRIVACY_POLICY_URL, TERMS_URL
 from appointment.middleware.l10n import L10n
 
 
@@ -35,6 +36,21 @@ class TestMailer:
         )
         assert mailer.html()
         assert mailer.text()
+
+    def test_footer_legal_links(self, with_l10n):
+        mailer = InvitationMail(
+            to='to@example.org',
+            name='fake',
+            email='fake@example.org',
+            schedule_name='test',
+            attendee_email='fake@example.org',
+            date=datetime.datetime.now(),
+            duration=30,
+            attachments=[Attachment(mime=('text', 'calendar'), filename='test.ics', data=b'')],
+        )
+        html = mailer.html()
+        assert f'href="{PRIVACY_POLICY_URL}"' in html
+        assert f'href="{TERMS_URL}"' in html
 
     def test_invite_without_meeting_link(self, with_l10n):
         mailer = InvitationMail(
