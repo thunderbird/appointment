@@ -245,6 +245,7 @@ resources:
           listener_port: 443
           listener_proto: HTTPS
           listener_cert_arn: arn:aws:acm:eu-central-1:768512802988:certificate/d345f230-258b-4f4f-ae74-6211fd7c234e
+          ssl_policy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06
           container_port: 5000
           container_name: backend
           # "name" field is arbitrary, but must be unique and no longer than 32 chars
@@ -523,6 +524,7 @@ resources:
             certificate_arn: arn:aws:acm:eu-central-1:768512802988:certificate/51a138de-01b0-4f91-a7ed-ecaadd901dc5
             port: 443
             protocol: HTTPS
+            ssl_policy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06
 
       services:
         celery:
