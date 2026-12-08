@@ -55,9 +55,7 @@
     }
   },
   "footer": {
-    "copywrite": "Thunderbird gehört zu {mzlaLink}, einer vollständigen Tochtergesellschaft der Nonprofit-Organisation Mozilla.org. Teile dieses Inhalts unterliegen dem Copyright ©1998-{currentYear} einzelner Mitwirkender. Der Inhalt ist unter einer {creativeCommonsLink} verfügbar.",
-    "creativeCommonsLinkText": "Creative-Commons-Lizenz",
-    "mzlaLinkText": "MZLA Technologies Corporation"
+    "copywrite": "Thunderbird Technologies Corporation. Wir sind stolz darauf, Teil der Mozilla-Familie zu sein. Teile dieses Inhalts unterliegen dem ©1998–{currentYear} von einzelnen Mitwirkenden."
   },
   "ftue": {
     "appointmentLogo": "Thunderbird Appointment Logo",
