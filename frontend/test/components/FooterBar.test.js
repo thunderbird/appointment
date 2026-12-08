@@ -58,6 +58,29 @@ describe('FooterBar', () => {
     expect(wrapper.find(`a[href="${IDEAS_PAGE_URL}"]`).exists()).toBe(false);
   });
 
+  it.each(['en', 'de'])('names Thunderbird Technologies Corporation in the %s copyright line', (locale) => {
+    const previousLocale = i18ninstance.global.locale.value;
+    i18ninstance.global.locale.value = locale;
+
+    try {
+      wrapper = mount(FooterBar, {
+        global: {
+          plugins: [i18ninstance, router],
+          provide: {
+            [tbProUrlKey]: import.meta.env.VITE_TB_PRO_URL,
+          },
+        },
+      });
+
+      const copyright = wrapper.find('.mozilla-navigation-content p');
+      expect(copyright.text()).toContain('Thunderbird Technologies Corporation');
+      expect(copyright.text()).not.toContain('MZLA');
+      expect(copyright.findAll('a')).toHaveLength(0);
+    } finally {
+      i18ninstance.global.locale.value = previousLocale;
+    }
+  });
+
   it('renders correctly when logged in', () => {
     // fake sign-in via user store
     const user = useUserStore();

@@ -55,9 +55,7 @@
     }
   },
   "footer": {
-    "copywrite": "Thunderbird is part of {mzlaLink}, a wholly owned subsidiary of the not-for-profit Mozilla.org. Portions of this content are ©1998–{currentYear} by individual contributors. Content available under a {creativeCommonsLink}.",
-    "creativeCommonsLinkText": "Creative Commons license",
-    "mzlaLinkText": "MZLA Technologies Corporation"
+    "copywrite": "Thunderbird Technologies Corporation. Proudly part of the Mozilla family. Portions of this content are ©1998–{currentYear} by individual contributors."
   },
   "ftue": {
     "appointmentLogo": "Thunderbird Appointment Logo",
