@@ -8,7 +8,7 @@ import { useUserStore } from '@/stores/user-store';
 import { RouterLink } from 'vue-router';
 import FooterBar from '@/components/FooterBar.vue';
 import { supportUrlKey, tbProUrlKey } from '@/keys';
-import { STATUS_PAGE_URL, IDEAS_PAGE_URL } from '@/definitions';
+import { STATUS_PAGE_URL, IDEAS_PAGE_URL, PRIVACY_POLICY_URL, TERMS_URL } from '@/definitions';
 
 describe('FooterBar', () => {
   var app;
@@ -35,17 +35,12 @@ describe('FooterBar', () => {
       },
     });
 
-    // verify all expected router-link child components were rendered
-    const expectedLinks = ['/privacy', '/terms'];
-    const allRouterLinks = wrapper.findAllComponents(RouterLink);
-    var foundLinks = [];
-    for (let link of allRouterLinks) {
-      foundLinks.push(link.props().to);
-    }
-    expect(foundLinks.length).toBe(expectedLinks.length);
-    for (let expLink of expectedLinks) {
-      expect(foundLinks, 'expected link component to be rendered').toContain(expLink);
-    }
+    // verify no internal router-link child components were rendered
+    expect(wrapper.findAllComponents(RouterLink).length).toBe(0);
+
+    // verify the external privacy policy and terms links are rendered
+    expect(wrapper.find(`a[href="${PRIVACY_POLICY_URL}"]`).exists()).toBe(true);
+    expect(wrapper.find(`a[href="${TERMS_URL}"]`).exists()).toBe(true);
 
     // verify we show only the external Thundermail link for unauthenticated users
     const proLink = wrapper.find(`a[href="${import.meta.env.VITE_TB_PRO_URL}"]`);
@@ -75,7 +70,7 @@ describe('FooterBar', () => {
     });
 
     // verify all expected router-link child components were rendered
-    const expectedLinks = ['dashboard', 'bookings', 'availability', 'settings', '/privacy', '/terms'];
+    const expectedLinks = ['dashboard', 'bookings', 'availability', 'settings'];
     const allRouterLinks = wrapper.findAllComponents(RouterLink);
     var foundLinks = [];
     for (let link of allRouterLinks) {
@@ -98,5 +93,9 @@ describe('FooterBar', () => {
     const ideasLink = wrapper.find(`a[href="${IDEAS_PAGE_URL}"]`);
     expect(ideasLink.exists()).toBe(true);
     expect(ideasLink.text()).toBe(i18ninstance.global.t('label.ideas'));
+
+    // verify the external privacy policy and terms links are rendered
+    expect(wrapper.find(`a[href="${PRIVACY_POLICY_URL}"]`).exists()).toBe(true);
+    expect(wrapper.find(`a[href="${TERMS_URL}"]`).exists()).toBe(true);
   });
 });

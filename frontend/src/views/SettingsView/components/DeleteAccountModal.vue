@@ -17,7 +17,7 @@ import {
 import { PhX } from '@phosphor-icons/vue';
 import { Alert, BooleanResponse, Exception } from '@/models';
 import { posthog, usePosthog } from '@/composables/posthog';
-import { MetricEvents } from '@/definitions';
+import { MetricEvents, PRIVACY_POLICY_URL } from '@/definitions';
 
 const { t } = useI18n();
 const call = inject(callKey);
@@ -143,9 +143,9 @@ defineExpose({ show });
         {{ t('label.support') }}
       </a>
       <span>•</span>
-      <router-link to="/privacy">
+      <a :href="PRIVACY_POLICY_URL">
         {{ t('label.privacyPolicy') }}
-      </router-link>
+      </a>
     </template>
   </modal-dialog>
 </template>

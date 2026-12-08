@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { useUserStore } from '@/stores/user-store';
 import { StandardFooter } from '@thunderbirdops/services-ui';
 import { supportUrlKey, tbProUrlKey } from '@/keys';
-import { STATUS_PAGE_URL, IDEAS_PAGE_URL } from '@/definitions';
+import { STATUS_PAGE_URL, IDEAS_PAGE_URL, PRIVACY_POLICY_URL, TERMS_URL } from '@/definitions';
 
 const tbProUrl = inject(tbProUrlKey);
 const supportUrl = inject(supportUrlKey);
@@ -74,15 +74,15 @@ const appointmentLoggedInNavItems = [
     </template>
 
     <template #privacyPolicy>
-      <router-link to="/privacy">
+      <a :href="PRIVACY_POLICY_URL" target="_blank" rel="noopener noreferrer">
         {{ t('label.privacyPolicy') }}
-      </router-link>
+      </a>
     </template>
 
     <template #legal>
-      <router-link to="/terms">
+      <a :href="TERMS_URL" target="_blank" rel="noopener noreferrer">
         {{ t('label.legal') }}
-      </router-link>
+      </a>
     </template>
   </StandardFooter>
 </template>
