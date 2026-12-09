@@ -288,6 +288,30 @@ class TestIsAValidBookingTimeWithCustomAvailability:
         is_valid = is_this_a_valid_booking_time(schedule, s_a.slot)
         assert is_valid is True
 
+    @pytest.mark.parametrize(
+        'slot_start,expected',
+        [
+            # Tuesday 9:00-17:00 AEDT is 22:00-06:00 UTC: 11:00 and 16:00 AEDT fall on the next UTC date
+            ('2024-11-19T00:00:00Z', True),
+            ('2024-11-19T05:00:00Z', True),
+            ('2024-11-19T06:00:00Z', False),
+        ],
+    )
+    def test_custom_availability_slot_on_next_utc_date(self, slot_start, expected):
+        time_updated = datetime.datetime(2024, 11, 15, 12, 0, 0, tzinfo=datetime.UTC)
+        schedule = self._make_mock_schedule(
+            weekdays=[2],
+            slot_duration=60,
+            start_time=time(22, 0),
+            end_time=time(6, 0),
+            timezone='Australia/Sydney',
+            time_updated=time_updated,
+            availabilities=[self._make_mock_availability(2, time(22, 0), time(6, 0), time_updated)],
+        )
+        slot = schemas.SlotBase(start=datetime.datetime.fromisoformat(slot_start), duration=60)
+
+        assert is_this_a_valid_booking_time(schedule, slot) is expected
+
     def test_custom_availability_booking_outside_range(self):
         """Booking outside all custom availability time ranges should be invalid."""
         # Tuesday 2025-02-11 at 2:00 PM PST (22:00 UTC) - outside the 9AM-12PM range
