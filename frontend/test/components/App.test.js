@@ -10,6 +10,8 @@ import useDayJS from '@/composables/dayjs';
 import { apiUrlKey } from '@/keys';
 import { useUserStore } from '@/stores/user-store';
 import { useCalendarStore } from '@/stores/calendar-store';
+import { useAppointmentStore } from '@/stores/appointment-store';
+import { BookingsFilterOptions, BookingsSortOptions } from '@/definitions';
 import withSetup from '../utils/with-setup';
 
 const API_URL = 'http://localhost';
@@ -69,4 +71,26 @@ test.each([1, 2])('signing in again after %i expired requests returns to the int
   await router.push('/post-login/one-time-token');
 
   await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(confirmLink));
+});
+
+test('resets appointment store filter and sort on 401 INVALID_TOKEN', async () => {
+  const pinia = createPinia();
+  app = withSetup().use(pinia);
+  useUserStore().data.accessToken = 'expired';
+  const appointmentStore = useAppointmentStore();
+  appointmentStore.selectedFilter = BookingsFilterOptions.Unconfirmed;
+  appointmentStore.selectedSort = BookingsSortOptions.MeetingDate;
+
+  await router.push('/bookings');
+
+  wrapper = mount(App, {
+    global: {
+      plugins: [pinia, router, i18ninstance, { install: (app) => useDayJS(app, 'en') }],
+      provide: { [apiUrlKey]: API_URL },
+    },
+  });
+
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+  expect(appointmentStore.selectedFilter).toBe(BookingsFilterOptions.All);
+  expect(appointmentStore.selectedSort).toBe(BookingsSortOptions.DateRequested);
 });
