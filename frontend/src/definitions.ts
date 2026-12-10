@@ -205,6 +205,8 @@ export const ProviderDisplayName: Record<string, string> = {
  */
 export const STATUS_PAGE_URL = 'https://status.tb.pro/';
 export const IDEAS_PAGE_URL = 'https://ideas.tb.pro/';
+export const PRIVACY_POLICY_URL = 'https://tb.pro/privacy';
+export const TERMS_URL = 'https://tb.pro/terms';
 
 export default {
   AlertSchemes,

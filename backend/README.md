@@ -161,12 +161,10 @@ run-command main --help
 │ --help          Show this message and exit.                    │
 ╰────────────────────────────────────────────────────────────────╯
 ╭─ Commands ─────────────────────────────────────────────────────╮
-│ download-legal                                                 │
 │ update-db                                                      │
 │ setup                                                          │
 ╰────────────────────────────────────────────────────────────────╯
 ```
 
-- `download-legal` is an internal command to process privacy policy and terms of service files that will be served by the frontend.
 - `update-db` runs on docker container entry (unless `SKIP_DB_MIGRATIONS=true`), and ensures the latest db migration has run, or if it's a new db then to kickstart that.
 - `setup` a first run setup that fills in some missing environment variables.
