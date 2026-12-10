@@ -21,7 +21,7 @@ import { LOGIN_REDIRECT_KEY } from '@/definitions';
 import { useSiteNotificationStore } from '@/stores/alert-store';
 import { useUserStore } from '@/stores/user-store';
 import { createCalendarStore } from '@/stores/calendar-store';
-import { createAppointmentStore } from '@/stores/appointment-store';
+import { createAppointmentStore, useAppointmentStore } from '@/stores/appointment-store';
 import { createScheduleStore } from '@/stores/schedule-store';
 import { userManager } from '@/composables/oidcUserManager';
 import { isOidcAuth } from '@/composables/authSchemes';
@@ -98,6 +98,7 @@ const call = createFetch({
           window.sessionStorage?.setItem(LOGIN_REDIRECT_KEY, route.fullPath);
         }
         user.$reset();
+        useAppointmentStore().$reset();
         await router.push('/login');
         return context;
       }

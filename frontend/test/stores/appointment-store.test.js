@@ -4,7 +4,7 @@ import { createPinia } from 'pinia';
 import { setupServer } from 'msw/node';
 import { HttpResponse, http } from 'msw';
 import { createFetch } from '@vueuse/core';
-import { BookingStatus } from '@/definitions';
+import { BookingStatus, BookingsFilterOptions, BookingsSortOptions } from '@/definitions';
 import { useUserStore } from '@/stores/user-store';
 import withSetup from '../utils/with-setup';
 
@@ -207,5 +207,25 @@ describe('Appointment Store', () => {
 
     // Should be the same object as in appointments array
     expect(apmt.selectedAppointment).toBe(apmt.appointments[0]);
+  });
+
+  test('selectedFilter and selectedSort maintain state in store and reset properly', () => {
+    const apmt = createAppointmentStore(createFetch({ baseUrl: API_URL }));
+
+    expect(apmt.selectedFilter).toBe(BookingsFilterOptions.All);
+    expect(apmt.selectedSort).toBe(BookingsSortOptions.DateRequested);
+
+    apmt.selectedFilter = BookingsFilterOptions.Unconfirmed;
+    apmt.selectedSort = BookingsSortOptions.MeetingDate;
+
+    // Accessing the store again within the same Pinia instance (e.g. after tab switch) preserves choices
+    const sameSessionApmt = useAppointmentStore();
+    expect(sameSessionApmt.selectedFilter).toBe(BookingsFilterOptions.Unconfirmed);
+    expect(sameSessionApmt.selectedSort).toBe(BookingsSortOptions.MeetingDate);
+
+    sameSessionApmt.$reset();
+
+    expect(sameSessionApmt.selectedFilter).toBe(BookingsFilterOptions.All);
+    expect(sameSessionApmt.selectedSort).toBe(BookingsSortOptions.DateRequested);
   });
 });
