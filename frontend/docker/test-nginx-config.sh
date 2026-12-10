@@ -35,6 +35,12 @@ if [[ -z "${NGINX_IMAGE:-}" ]]; then
     toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { img = $i; break } }
     END { print img }' "$DOCKERFILE")"
   [[ -n "$NGINX_IMAGE" ]] || { echo "FATAL: no FROM image in $DOCKERFILE"; exit 1; }
+  REGISTRY="${NGINX_IMAGE%%/*}"
+  if [[ "$NGINX_IMAGE" != */* ]]; then
+    NGINX_IMAGE="docker.io/library/${NGINX_IMAGE}"
+  elif [[ "$REGISTRY" != *.* && "$REGISTRY" != *:* && "$REGISTRY" != localhost ]]; then
+    NGINX_IMAGE="docker.io/${NGINX_IMAGE}"
+  fi
 fi
 PORT="${PORT:-18150}"
 NAME="appt-nginx-conftest-$$"
