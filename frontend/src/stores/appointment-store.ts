@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia';
 import { ref, computed, inject } from 'vue';
-import { useLocalStorage } from '@vueuse/core';
 import { BookingStatus, MetricEvents, BookingsFilterOptions, BookingsSortOptions } from '@/definitions';
 import { useUserStore } from '@/stores/user-store';
 import {
@@ -32,8 +31,8 @@ export const useAppointmentStore = defineStore('appointments', () => {
   // Data
   const appointments = ref<Appointment[]>([]);
   const selectedAppointment = ref<Appointment | null>(null);
-  const selectedFilter = useLocalStorage<BookingsFilterOptions>('tba/bookings-filter', BookingsFilterOptions.All);
-  const selectedSort = useLocalStorage<BookingsSortOptions>('tba/bookings-sort', BookingsSortOptions.DateRequested);
+  const selectedFilter = ref<BookingsFilterOptions>(BookingsFilterOptions.All);
+  const selectedSort = ref<BookingsSortOptions>(BookingsSortOptions.DateRequested);
 
   const pendingAppointments = computed((): Appointment[] =>
     appointments.value.filter((a) => a?.slots[0]?.booking_status === BookingStatus.Requested)
