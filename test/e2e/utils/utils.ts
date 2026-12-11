@@ -7,7 +7,7 @@ import path from 'path';
 import {
   APPT_TARGET_ENV,
   APPT_URL,
-  APPT_PAGE_TITLE,
+  IOS_SAFARI_PROJECT,
   APPT_DISPLAY_NAME,
   APPT_TIMEZONE_SETTING_PRIMARY,
   APPT_BROWSER_STORE_START_WEEK_SUN,
@@ -64,6 +64,10 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
   const tbAcctsSignInPage = new TBAcctsPage(page);
   type SignInState = 'authenticated' | 'local-sign-in' | 'oidc-sign-in' | 'loading';
 
+  const isIosSafari = testProjectName === IOS_SAFARI_PROJECT;
+  const isBrowserStackAndroid = testProjectName.startsWith('android-');
+  const authenticatedContent = page.locator('main.private-route');
+  const signInError = page.locator('.panel-contents .notice-bar.critical, .login-wrapper .notice-bar.critical').first();
   let profileLoadedSuccessfully = false;
 
   // The dashboard validates the access token by loading the user's profile.
@@ -79,13 +83,49 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
     }
   };
 
-  page.on('response', trackProfileResponse);
-  await page.goto(`${APPT_URL}`);
+  const gotoAppointment = async () => {
+    if (!isIosSafari) {
+      await page.goto(APPT_URL);
+      return;
+    }
+
+    const previousUrl = page.url();
+    try {
+      await page.goto(APPT_URL, { waitUntil: 'domcontentloaded' });
+    } catch (error) {
+      // BrowserStack can time out waiting for a navigation event even after
+      // Safari has moved. Recover only from that specific bridge error.
+      if (!(error instanceof Error) || !error.message.includes('browserstack_error: Timed out waiting for event')) {
+        throw error;
+      }
+
+      // Leave any redirect already underway to the sign-in state poll below.
+      // If Safari still reports the previous URL, retry the navigation once.
+      if (page.url() === previousUrl) {
+        console.warn('BrowserStack iOS timed out waiting for navigation. Retrying Appointment once.');
+        await page.goto(APPT_URL, { waitUntil: 'domcontentloaded' });
+      }
+    }
+  };
+
+  // The real iOS bridge does not reliably report fetch/XHR events. Use the
+  // private app shell, which is rendered after the post-login profile load.
+  const isAuthenticated = async () => {
+    if (!isIosSafari) return profileLoadedSuccessfully;
+    if (await authenticatedContent.isVisible()) return true;
+    if (await signInError.isVisible()) {
+      throw new Error('Appointment sign-in displayed an error on iOS Safari.');
+    }
+    return false;
+  };
+
+  if (!isIosSafari) page.on('response', trackProfileResponse);
+  await gotoAppointment();
 
   const getSignInState = async (): Promise<SignInState> => {
     // A successful profile response proves that the backend accepted the
     // current access token. URL or title alone can reflect stale client state.
-    if (profileLoadedSuccessfully) {
+    if (await isAuthenticated()) {
       return 'authenticated';
     }
 
@@ -93,7 +133,8 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
       return 'local-sign-in';
     }
 
-    if (await tbAcctsSignInPage.signInHeaderText.isVisible()) {
+    const oidcSignIn = isIosSafari ? tbAcctsSignInPage.emailInput : tbAcctsSignInPage.signInHeaderText;
+    if (await oidcSignIn.isVisible()) {
       return 'oidc-sign-in';
     }
 
@@ -101,17 +142,20 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
   };
 
   const completeSignInIfRequired = async () => {
-    // Expired sessions can pass through several Appointment and Keycloak
-    // redirects before a login form is rendered. Poll the actual auth state so
-    // a slow redirect cannot make the helper skip the required sign-in.
+    // An expired session may redirect between Appointment and Keycloak before
+    // showing a sign-in form. Keep the state that ended the poll. A separate
+    // check could see 'loading' during another redirect, skip form submission,
+    // and then time out waiting for an authenticated page.
+    let signInState: SignInState | undefined;
     await expect
-      .poll(getSignInState, {
+      .poll(async () => {
+        signInState = await getSignInState();
+        return signInState;
+      }, {
         timeout: TIMEOUT_60_SECONDS,
         message: 'Waiting for an authenticated Appointment session or a sign-in form',
       })
       .not.toBe('loading');
-
-    const signInState = await getSignInState();
 
     // Local dev can use password-only auth or OIDC, depending on configuration.
     if (signInState === 'local-sign-in') {
@@ -120,14 +164,37 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
       await tbAcctsSignInPage.signIn(testProjectName);
     }
 
-    // If a login was required, wait for its profile request to prove that the
-    // replacement token was accepted before allowing another navigation.
+    // Wait for sign-in to finish before callers navigate away. On BrowserStack
+    // iOS, the visible private page is the readiness signal because fetch/XHR
+    // events can be missing. Other projects wait for a successful profile response.
     await expect
-      .poll(() => profileLoadedSuccessfully, {
+      .poll(async () => {
+        if (await isAuthenticated()) return 'authenticated';
+        if (!isIosSafari && !isBrowserStackAndroid) return 'waiting for a successful profile response';
+
+        // A profile timeout alone gives no indication of how far sign-in got.
+        // Use the reported location only for diagnostics, and return fixed
+        // descriptions so OIDC callback parameters stay out of logs.
+        const location = new URL(page.url());
+        if (location.origin !== new URL(APPT_URL).origin) {
+          // On Android, distinguish a sign-in form that is still visible
+          // after the submit action from another page outside Appointment.
+          if (isBrowserStackAndroid && await tbAcctsSignInPage.emailInput.isVisible()) {
+            return 'on the Thunderbird Accounts sign-in form';
+          }
+          return 'outside Appointment';
+        }
+        if (/^\/post-login(?:\/|$)/.test(location.pathname)) return 'on the Appointment sign-in callback';
+        return isIosSafari
+          ? 'in Appointment without the private page visible'
+          : 'in Appointment waiting for a successful profile response';
+      }, {
         timeout: TIMEOUT_60_SECONDS,
-        message: 'Waiting for Appointment to validate the signed-in user profile',
+        message: isIosSafari
+          ? 'Waiting for the signed-in Appointment page on iOS Safari'
+          : 'Waiting for Appointment to validate the signed-in user profile',
       })
-      .toBeTruthy();
+      .toBe('authenticated');
   };
 
   await completeSignInIfRequired();
@@ -166,17 +233,16 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
     // start the configured login flow. An active OIDC SSO cookie may complete
     // it automatically; otherwise the helper waits for and fills the form.
     await page.evaluate(() => window.localStorage.removeItem('tba/user'));
-    await page.goto(`${APPT_URL}`);
+    await gotoAppointment();
     await completeSignInIfRequired();
   }
 
-  // The successful profile response above is the authoritative authentication
-  // check. Do not additionally wait for a specific client-side route here:
-  // BrowserStack iOS can continue reporting the transient post-login URL even
-  // after Appointment has rendered the authenticated UI. Each caller performs
-  // an explicit page.goto() to the page it needs immediately after this helper.
-  await expect(page).toHaveTitle(/Appointment/i, { timeout: TIMEOUT_60_SECONDS });
-  page.off('response', trackProfileResponse);
+  // iOS can retain a transient post-login URL after the private shell renders.
+  // The rendered shell is already the readiness check on that platform.
+  if (!isIosSafari) {
+    await expect(page).toHaveTitle(/Appointment/i, { timeout: TIMEOUT_60_SECONDS });
+    page.off('response', trackProfileResponse);
+  }
 }
 
 /**

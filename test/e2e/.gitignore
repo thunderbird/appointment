@@ -10,3 +10,4 @@ node_modules/
 # BrowserStack logging
 /log
 browserstackSetupConfig.json
+playwright-browserstack-sdk.config.ts

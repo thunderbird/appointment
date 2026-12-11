@@ -1,0 +1,26 @@
+projectName: Thunderbird Appointment
+buildName: Appointment E2E Tests iOS Safari
+buildIdentifier: '${DATE_TIME}'
+
+platforms:
+  - browserName: safari
+    osVersion: 26
+    deviceName: iPhone 17
+    playwrightConfigOptions:
+      name: ios-safari
+
+# The BrowserStack SDK sizes its worker pool across all configured platforms.
+# One platform and one worker keep the real iPhone sessions sequential.
+parallelsPerPlatform: 1
+
+browserstackLocal: false
+debug: false
+networkLogs: false # HAR logs may contain sensitive requests.
+consoleLogs: info
+framework: playwright
+idleTimeout: 500
+browserstack.playwrightVersion: 1.63.0 # Must match package.json.
+browserstack.playwrightLogs: false # Playwright logs may contain credentials.
+browserstack.maskBasicAuth: true
+browserstack.maskCommands: sendType, sendPress, setHTTPCredentials, setStorageState, setWebAuthnCredentials
+testObservability: false

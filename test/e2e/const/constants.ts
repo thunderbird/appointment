@@ -27,6 +27,8 @@ export const APPT_DISPLAY_NAME = String(process.env.APPT_DISPLAY_NAME);
 export const APPT_BOOKEE_NAME = String(process.env.APPT_BOOKEE_NAME);
 export const APPT_BOOKEE_EMAIL = String(process.env.APPT_BOOKEE_EMAIL);
 
+export const IOS_SAFARI_PROJECT = 'ios-safari';
+
 // playwright test tags
 export const PLAYWRIGHT_TAG_PROD_SANITY = '@prod-sanity';
 export const PLAYWRIGHT_TAG_STAGE_SANITY = '@stage-sanity';
