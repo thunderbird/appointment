@@ -4,10 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { PrimaryButton, LinkButton, NoticeBar, NoticeBarTypes, IconButton } from '@thunderbirdops/services-ui';
-import { enumToObject } from '@/utils';
+import { deepClone, enumToObject } from '@/utils';
 import { callKey } from '@/keys';
 import { SettingsSections } from '@/definitions';
-import { Alert, SubscriberResponse } from '@/models';
+import { Alert, PydanticException, SubscriberResponse } from '@/models';
 import { useUserStore } from '@/stores/user-store';
 import { useCalendarStore } from '@/stores/calendar-store';
 import { useScheduleStore } from '@/stores/schedule-store';
@@ -37,7 +37,7 @@ const calendarStore = useCalendarStore();
 const scheduleStore = useScheduleStore();
 const settingsStore = createSettingsStore(call);
 const externalConnectionsStore = useExternalConnectionsStore();
-const { currentState, isDirty } = storeToRefs(settingsStore);
+const { currentState, initialState, isDirty } = storeToRefs(settingsStore);
 
 const scrollToSection = (key: string) => {
   router.push({ name: route.name, hash: `#${key}` });
@@ -138,7 +138,20 @@ async function updateCalendarColors() {
   await Promise.all(calendarPromises);
 }
 
+function saveErrorMessage(error: unknown) {
+  const response = error as (PydanticException & { message?: string }) | null;
+  const detail = response?.detail;
+  const message =
+    typeof error === 'string'
+      ? error
+      : typeof detail === 'string'
+        ? detail
+        : (!Array.isArray(detail) && detail?.message) || response?.message;
+  return typeof message === 'string' && message ? message : t('error.somethingWentWrong');
+}
+
 async function onSaveChanges() {
+  clearNotices();
   savingInProgress.value = true;
 
   try {
@@ -154,23 +167,25 @@ async function onSaveChanges() {
     }
 
     // Refresh the accepted locale after all save requests have finished.
-    if (preferencesSaved) {
-      const { error } = await userStore.profile();
-      if (error) throw error;
+    const { error: refreshError } = preferencesSaved
+      ? await userStore.profile().catch((error: unknown) => ({ error }))
+      : {};
+    if (refreshError) {
+      // All writes succeeded. Keep the saved form values if the refresh fails.
+      initialState.value = { ...currentState.value, changedCalendars: {}, changedCalendarColors: {} };
+      currentState.value = deepClone(initialState.value);
+      validationError.value = { title: saveErrorMessage(refreshError) };
+    } else {
+      // Reload authoritative settings and reset the form's dirty state.
+      calendarStore.$reset();
+      settingsStore.$reset();
     }
-
-    // Reload data form backend to reset currentState vs initialState
-    calendarStore.$reset();
-    settingsStore.$reset();
-
     saveSuccess.value = { title: t('info.settingsSavedSuccessfully') };
-    validationError.value = null;
-    window.scrollTo(0, 0);
   } catch (error) {
-    validationError.value = { title: error instanceof Error ? error.message : String(error) };
-    window.scrollTo(0, 0);
+    validationError.value = { title: saveErrorMessage(error) };
   } finally {
     savingInProgress.value = false;
+    window.scrollTo(0, 0);
   }
 }
 
@@ -229,7 +244,7 @@ export default {
       </template>
     </notice-bar>
 
-    <notice-bar v-else-if="validationError" class="notice-bar" :type="NoticeBarTypes.Critical">
+    <notice-bar v-if="validationError" class="notice-bar" :type="NoticeBarTypes.Critical">
       {{ validationError.title }}
 
       <template #cta>
@@ -239,7 +254,7 @@ export default {
       </template>
     </notice-bar>
 
-    <notice-bar v-else-if="saveSuccess" class="notice-bar" :type="NoticeBarTypes.Success">
+    <notice-bar v-if="saveSuccess && !isDirty" class="notice-bar" :type="NoticeBarTypes.Success">
       {{ saveSuccess.title }}
 
       <template #cta>
