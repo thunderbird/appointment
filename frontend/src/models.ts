@@ -242,18 +242,17 @@ export type SettingsForm = {
   defaultTimeZone?: string;
   defaultCalendarId?: number;
   displayName?: string;
-  language?: string;
   startOfWeek?: number;
   changedCalendars?: { [id: number]: boolean };
   changedCalendarColors?: { [id: number]: string };
 };
 
 /**
- * User settings to customize the application
- * Used to store language, theme, time format and such.
+ * Subscriber settings cached in the browser.
  */
 export type UserConfig = {
-  language: string;
+  language: string | null;
+  localeSource?: 'keycloak';
   timezone: string;
   startOfWeek: number;
 };
@@ -265,7 +264,8 @@ export type Subscriber = {
   email?: string;
   preferred_email?: string;
   level?: number;
-  language?: string;
+  readonly language?: string;
+  readonly preferred_locale?: string | null;
   timezone?: string;
   start_of_week?: number;
   avatar_url?: string;

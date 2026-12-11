@@ -61,7 +61,6 @@ async function updatePreferences() {
     username: userStore.data.username,
     name: currentState.value.displayName,
     timezone: currentState.value.defaultTimeZone,
-    language: currentState.value.language,
     start_of_week: currentState.value.startOfWeek,
   };
 
@@ -69,7 +68,6 @@ async function updatePreferences() {
     username: userStore.data.username,
     name: userStore.data.name,
     timezone: userStore.data.settings.timezone,
-    language: userStore.data.settings.language,
     start_of_week: userStore.data.settings.startOfWeek,
   };
 

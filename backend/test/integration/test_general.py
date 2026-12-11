@@ -19,7 +19,7 @@ class TestGeneral:
         response = with_client.get('/abcdefg')
         assert response.status_code == 404
 
-    def test_health_for_locale(self, with_client):
+    def test_health_for_locale(self, with_client, with_test_locales):
         # Try english first
         response = with_client.get('/', headers={'accept-language': 'en'})
         assert response.status_code == 200
@@ -28,7 +28,7 @@ class TestGeneral:
         # Try german next
         response = with_client.get('/', headers={'accept-language': 'de'})
         assert response.status_code == 200
-        assert response.json() == 'Zustand in Ordnung'
+        assert response.json() == 'German health message'
 
     @pytest.mark.parametrize(
         'api_method, api_route',

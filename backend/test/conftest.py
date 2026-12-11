@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+from shutil import copytree
 
 from dotenv import load_dotenv, find_dotenv
 import pytest
@@ -27,6 +29,7 @@ load_dotenv(find_dotenv('.env.test'), override=True)
 from appointment.main import server  # noqa: E402
 from appointment.database import models, repo, schemas  # noqa: E402
 from appointment.dependencies import database, auth, google  # noqa: E402
+from appointment.middleware import l10n as localization  # noqa: E402
 from appointment.middleware.l10n import L10n  # noqa: E402
 
 # PyCharm likes to set the working directory to backend/test...
@@ -160,6 +163,30 @@ def with_client(with_db, monkeypatch):
     client = TestClient(app)
 
     yield client
+
+
+@pytest.fixture()
+def with_test_locales(tmp_path, monkeypatch):
+    """Install small test catalogs independently of the deployed translations."""
+    catalogs = tmp_path / 'l10n'
+    copytree(Path(localization.BASE_PATH) / 'l10n/en', catalogs / 'en')
+    main_messages = {
+        'de': 'health-ok = German health message\nevent-summary-default = German event title\n',
+        'fr': 'invalid-link = French invalid link message\n',
+        'it': '',
+        'ja': 'invalid-link = Japanese invalid link message\n',
+    }
+    for locale, messages in main_messages.items():
+        catalog = catalogs / locale
+        catalog.mkdir()
+        (catalog / 'main.ftl').write_text(f'locale = {locale}\n{messages}', encoding='utf-8')
+        (catalog / 'email.ftl').write_text(
+            'invite-mail-subject = German invitation subject\n' if locale == 'de' else '',
+            encoding='utf-8',
+        )
+    loader = localization._CatalogResourceLoader(str(catalogs / '{locale}'))
+    monkeypatch.setattr(localization, '_catalog_loader', loader)
+    monkeypatch.setattr(localization, 'SUPPORTED_LOCALES', ['en', *main_messages])
 
 
 @pytest.fixture()

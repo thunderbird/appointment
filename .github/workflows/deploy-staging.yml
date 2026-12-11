@@ -15,11 +15,20 @@ permissions:
   contents: write # This is required to create a release
 
 jobs:
+  prepare-locales:
+    uses: ./.github/workflows/prepare-locales.yml
+
   build-and-deploy-stage-frontend:
+    needs: prepare-locales
     environment: staging
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -44,6 +53,7 @@ jobs:
       - name: Build stage frontend
         run: |
           rm -rf frontend/dist  # Clean up from previous build
+          test -s frontend/src/locales/generated.json
           cp frontend/.env.stage.example frontend/.env.stage
           cd frontend && pnpm run build --mode ${{ vars.APP_ENV }}
 
@@ -53,10 +63,16 @@ jobs:
           aws cloudfront create-invalidation --distribution-id ${{ secrets.FRONTEND_CF_DISTRO_ID }} --paths '/*'
 
   build-backend-image:
+    needs: prepare-locales
     environment: staging
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
 
       - name: Configure AWS credentials (Pulumi)
         uses: aws-actions/configure-aws-credentials@v4
@@ -173,18 +189,26 @@ jobs:
 
   create-release:
     needs:
+      - prepare-locales
       - build-backend-image
       - build-and-deploy-stage-frontend
       - deploy-stage-backend
     if: |
-      always() &&
-      contains(join(needs.*.result, ','), 'success') &&
-      ! contains(join(needs.*.result, ','), 'failure')
+      !cancelled() &&
+      !contains(needs.*.result, 'cancelled') &&
+      needs.prepare-locales.result == 'success' &&
+      needs.build-backend-image.result == 'success' &&
+      !contains(needs.*.result, 'failure')
     environment: production
     runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
 
       - uses: pnpm/action-setup@v6
         with:
@@ -202,6 +226,7 @@ jobs:
 
       - name: Build prod frontend
         run: |
+          test -s frontend/src/locales/generated.json
           cp frontend/.env.prod.example frontend/.env.prod
           cd frontend && pnpm run build --mode ${{ vars.APP_ENV }}
           zip -r ../frontend.zip dist

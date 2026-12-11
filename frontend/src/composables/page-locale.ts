@@ -1,4 +1,5 @@
-import { i18n, resolveLocale } from '@/composables/i18n';
+import { i18n, profileLocale, resolveLocale } from '@/composables/i18n';
+import { isOidcAuth } from '@/composables/authSchemes';
 import type { User } from '@/models';
 
 export const USER_STORAGE_KEY = 'tba/user';
@@ -17,10 +18,10 @@ export function pageLocale(path: string, preferred?: string | null): string {
 
 function startupLocale(): string {
   const path = currentRoutePath();
-  if (!browserLocalePath.test(path)) {
+  if (isOidcAuth && !browserLocalePath.test(path)) {
     try {
       const saved: User | null = JSON.parse(window.localStorage.getItem(USER_STORAGE_KEY) ?? 'null');
-      if (saved?.accessToken) return pageLocale(path, saved.settings?.language);
+      if (saved?.accessToken) return pageLocale(path, profileLocale(saved.settings));
     } catch {
       // Storage may be unavailable or contain invalid data.
     }

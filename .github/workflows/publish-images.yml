@@ -28,6 +28,9 @@ permissions:
   packages: write
 
 jobs:
+  prepare-locales:
+    uses: ./.github/workflows/prepare-locales.yml
+
   # Read the repo version once. NOTE: both images are versioned from
   # frontend/package.json (single monorepo version); a backend-only change still
   # publishes under that version.
@@ -51,7 +54,7 @@ jobs:
   # exact HEAD sha) requires both :<sha> refs to exist, so we do NOT path-filter.
   # Moving tags (:latest, :v<version>) are published only from the main branch.
   backend:
-    needs: version
+    needs: [version, prepare-locales]
     uses: ./.github/workflows/build-multiarch-image.yml
     with:
       image: ghcr.io/thunderbird/thunderbird-appointment
@@ -62,7 +65,7 @@ jobs:
       moving-tags: ${{ github.ref == 'refs/heads/main' }}
 
   frontend:
-    needs: version
+    needs: [version, prepare-locales]
     uses: ./.github/workflows/build-multiarch-image.yml
     with:
       image: ghcr.io/thunderbird/thunderbird-appointment-frontend
