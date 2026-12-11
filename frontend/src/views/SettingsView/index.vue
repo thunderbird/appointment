@@ -199,7 +199,7 @@ onMounted(() => {
 
     // Restrict settings to just the account settings
     sections.value = {
-      account: SettingsSections.AccountSettings,
+      accountSettings: SettingsSections.AccountSettings,
     };
   }
 });

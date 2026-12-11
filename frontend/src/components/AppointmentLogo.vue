@@ -17,7 +17,15 @@ export default {
 </script>
 
 <template>
-  <svg width="181" height="48" viewBox="0 0 181 48" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Appointment Logo">
+  <svg
+    width="181"
+    height="48"
+    viewBox="0 0 181 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    role="img"
+    :aria-label="$t('label.appointmentLogo')"
+  >
     <path
       class="logo-bg"
       :fill="dark ? '#58C9FF' : '#18181B'"

@@ -134,7 +134,7 @@ onMounted(async () => {
   <div class="permission-container">
     <gradient-check-circle />
     <div>
-      <strong>{{ t('ftue.googlePermissionTwoTitle') }}</strong>
+      <strong>{{ t('text.googlePermissionCalendarName') }}</strong>
       <p>{{ t('ftue.googlePermissionTwoDescription') }}</p>
     </div>
   </div>

@@ -3,6 +3,18 @@ import { fileURLToPath, URL } from 'node:url';
 
 import { defineConfig, loadEnv, WatchOptions } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { createI18n } from 'vue-i18n';
+import en from './src/locales/en.json';
+
+const htmlEntities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+const { t, te } = createI18n({ legacy: false, locale: 'en', messages: { en } }).global;
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -22,6 +34,21 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      {
+        name: 'appointment-html-localization',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            return html.replace(/%APP_HTML_(\w+)%/g, (_match, key: string) => {
+              const messageKey = `app.${key}`;
+              if (!te(messageKey)) {
+                throw new Error(`Missing English HTML localization message: ${messageKey}`);
+              }
+              return t(messageKey).replace(/[&<>"']/g, (character) => htmlEntities[character]);
+            });
+          },
+        },
+      },
       vue({
         script: {
           defineModel: true,

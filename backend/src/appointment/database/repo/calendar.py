@@ -8,6 +8,8 @@ from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
+
+from ...l10n import l10n
 from .. import models, schemas, repo
 
 
@@ -72,7 +74,7 @@ def create(
     subscriber_calendar_urls = [c.url for c in subscriber_calendars]
     # check if subscriber already holds this calendar by url
     if db_calendar.url in subscriber_calendar_urls:
-        raise HTTPException(status_code=403, detail='Calendar already exists')
+        raise HTTPException(status_code=403, detail=l10n('calendar-already-exists'))
     # add new calendar
     db.add(db_calendar)
     db.commit()
@@ -119,9 +121,7 @@ def update_connection(db: Session, is_connected: bool, calendar_id: int):
         connected_calendars = [calendar for calendar in subscriber_calendars if calendar.connected]
         limit = repo.subscriber.get_connections_limit(db=db, subscriber_id=db_calendar.owner_id)
         if limit > 0 and len(connected_calendars) >= limit:
-            raise HTTPException(
-                status_code=403, detail='Allowed number of connected calendars has been reached for this subscription'
-            )
+            raise HTTPException(status_code=403, detail=l10n('calendar-limit-reached'))
     if not db_calendar.connected:
         db_calendar.connected_at = datetime.now()
     elif db_calendar.connected and is_connected is False:

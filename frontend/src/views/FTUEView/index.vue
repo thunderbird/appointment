@@ -78,7 +78,7 @@ export default {
     <div class="card">
       <!-- Left side: Orb graphic -->
       <div class="left-side">
-        <img :src="AppointmentSplashImage" alt="Thunderbird Appointment" class="appointment-splash" />
+        <img :src="AppointmentSplashImage" :alt="$t('app.title')" class="appointment-splash" />
       </div>
 
       <!-- Right side: Panel -->

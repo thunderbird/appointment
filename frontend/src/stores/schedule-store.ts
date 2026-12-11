@@ -129,7 +129,7 @@ export const useScheduleStore = defineStore('schedules', () => {
 
         if (err.type === 'greater_than_equal') {
           const contextValue = err.ctx.ge;
-          const valueLocalized = i18n.t(fieldUnits[field] ?? 'units.none', { value: contextValue });
+          const valueLocalized = i18n.t(fieldUnits[field] ?? 'units.none', { value: contextValue }, contextValue);
 
           message = i18n.t('error.minimumValue', {
             field: fieldLocalized,
@@ -143,8 +143,10 @@ export const useScheduleStore = defineStore('schedules', () => {
           // TODO: Re-work how we do custom pydantic errors...
           // This is extremely specific because of locale and timezone concerns...
           const timeZoned = dj.utc(err.ctx['err_value'], 'HH:mm:ss').tz(dj.tz.guess());
-          message = err.msg.replace('{field}', i18n.t('label.endTime'));
-          message = message.replace('{value}', timeZoned.format(timeFormat()));
+          message = i18n.t('error.minimumValue', {
+            field: i18n.t('label.endTime'),
+            value: timeZoned.format(timeFormat()),
+          });
         } else if (err.type === 'string_too_long') {
           const maxLength = err.ctx.max_length;
           message = i18n.t('error.fieldIsTooLong', { field: fieldLocalized, value: maxLength });

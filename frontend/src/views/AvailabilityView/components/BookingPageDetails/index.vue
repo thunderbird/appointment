@@ -126,14 +126,6 @@ export default {
       {{ t('label.virtualMeetingLink') }}:
     </text-input>
 
-    <!-- TBD -->
-    <!-- <text-input
-      type="text"
-      name="virtualMeetingDetails"
-    >
-      {{ t('label.virtualMeetingDetails') }}:
-    </text-input> -->
-
     <segmented-control
       v-model="meetingDuration"
       name="meetingDuration"

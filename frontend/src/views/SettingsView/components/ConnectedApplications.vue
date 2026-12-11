@@ -220,7 +220,7 @@ onMounted(async () => {
             <p class="connection-name">{{ zoomAccount.name }}</p>
           </template>
 
-          <img src="@/assets/images/zoom-mini-logo.png" alt="Zoom" />
+          <img src="@/assets/images/zoom-mini-logo.png" :alt="t('ftue.zoomIcon')" />
           <p class="connection-provider">{{ t('heading.zoom') }}</p>
 
           <drop-down class="dropdown" ref="videoMeetingDropdown">
