@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { inject, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { isoWeekdaysKey } from '@/keys';
+import { useIsoWeekdays } from '@/composables/dayjs';
 import { CopyTemplate } from '@/models';
 import { PhCopy } from '@phosphor-icons/vue';
 import DropDown from '@/elements/DropDown.vue';
@@ -9,8 +9,8 @@ import ContainerBox from '@/elements/ContainerBox.vue';
 import { CheckboxInput, LinkButton, PrimaryButton } from '@thunderbirdops/services-ui';
 
 const { t } = useI18n();
-const isoWeekdays = inject(isoWeekdaysKey);
-const defaultSelection = Object.fromEntries(isoWeekdays.map((day) => [day.iso, false])) as CopyTemplate;
+const isoWeekdays = useIsoWeekdays();
+const defaultSelection = Object.fromEntries(isoWeekdays.value.map((day) => [day.iso, false])) as CopyTemplate;
 
 // component properties
 interface Props {

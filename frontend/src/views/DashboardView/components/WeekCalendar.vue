@@ -3,12 +3,12 @@ import { computed, inject, nextTick, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { dayjsKey } from '@/keys';
 import { useBookingViewStore } from '@/stores/booking-view-store';
-import { useUserStore } from '@/stores/user-store';
 import EventPopup from '@/elements/EventPopup.vue';
 import { assignEventLanes, initialEventPopupData, showEventPopup, timeFormat } from '@/utils';
 import { Appointment, EventPopup as EventPopupType, GridElement, GridTimeSlot, RemoteEvent, Slot } from '@/models';
 import { BookingStatus, DateFormatStrings } from '@/definitions';
 import { Dayjs } from 'dayjs';
+import { useI18n } from 'vue-i18n';
 import LoadingSpinner from '@/elements/LoadingSpinner.vue';
 import { isDark as isDarkMode } from '@/composables/useColourScheme';
 
@@ -40,8 +40,6 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits(['event-selected']);
 
 const dj = inject(dayjsKey);
-
-const userStore = useUserStore();
 
 const { selectedEvent } = storeToRefs(useBookingViewStore());
 
@@ -178,13 +176,10 @@ function calculateEventGridPosition(
 /**
  * Weekdays is an array of date objects representing the current week
  */
+const { locale } = useI18n();
 const weekdays = computed(() => {
-  // Access language setting to trigger recomputation when locale changes
-  // The actual locale is set globally on dayjs, but we need this reactive dependency
-  void userStore.data.settings.language;
-
   const days = [] as Dayjs[];
-  let currentDate = rangeStart.value;
+  let currentDate = rangeStart.value.locale(locale.value);
 
   // Loop from the start date until it's the same as the end date, inclusive
   while (!currentDate.isAfter(rangeEnd.value, 'day')) {

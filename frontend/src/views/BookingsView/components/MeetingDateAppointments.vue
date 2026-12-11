@@ -20,7 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const dj = inject(dayjsKey);
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const appointmentStore = useAppointmentStore();
 const { appointments } = storeToRefs(appointmentStore);
 
@@ -59,7 +59,7 @@ const emit = defineEmits(['select-appointment']);
       <ph-caret-left size="24" />
     </button>
 
-    <h1>{{ selectedMonth.format(t('dateTime.monthYear')) }}</h1>
+    <h1>{{ selectedMonth.locale(locale).format(t('dateTime.monthYear')) }}</h1>
 
     <button @click="selectedMonth = selectedMonth.add(1, 'month')">
       <ph-caret-right size="24" />
