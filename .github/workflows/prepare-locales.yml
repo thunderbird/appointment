@@ -17,6 +17,17 @@ jobs:
           ref: refs/heads/main
           path: .cache/thundermail-l10n
           persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.15.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'frontend/pnpm-lock.yaml'
+      - name: Install the Vue I18n message compiler
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Prepare Vue and Fluent catalogs
         run: |
           python3 -m venv "$RUNNER_TEMP/l10n-venv"
