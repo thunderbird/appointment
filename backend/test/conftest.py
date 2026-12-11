@@ -189,7 +189,7 @@ def with_test_locales(tmp_path, monkeypatch):
     monkeypatch.setattr(localization, 'SUPPORTED_LOCALES', ['en', *main_messages])
 
 
-@pytest.fixture()
+@pytest.fixture
 def with_l10n():
     """Creates a fake starlette_context context with just the l10n function, only needed for unit tests.
     Only supports English for now!

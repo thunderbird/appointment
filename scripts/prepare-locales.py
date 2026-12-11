@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from fluent.syntax import FluentParser, ast
@@ -30,44 +31,67 @@ def validate_messages(messages, source):
             raise ValueError(f'Expected a message string for {key} in {source}')
 
 
+def load_vue_catalog(source):
+    try:
+        messages = json.loads(source.read_text(encoding='utf-8'), object_pairs_hook=unique_messages)
+    except ValueError as error:
+        raise ValueError(f'Invalid Vue catalog in {source}: {error}') from error
+    validate_messages(messages, source)
+    return messages
+
+
+def validate_vue_expressions(messages):
+    validator = PROJECT / 'frontend/scripts/validate-catalog-messages.mjs'
+    result = subprocess.run(
+        ['node', str(validator)], input=json.dumps(messages), text=True, capture_output=True, check=False
+    )
+    if result.returncode != 0:
+        raise ValueError(result.stderr.strip())
+
+
+def load_fluent_resource(parser, source, keys):
+    contents = source.read_text(encoding='utf-8')
+    entries = parser.parse(contents).body
+    initial_key_count = len(keys)
+    for entry in entries:
+        if isinstance(entry, ast.Junk):
+            raise ValueError(f'Invalid Fluent message in {source}: {entry.content}')
+        if isinstance(entry, (ast.Message, ast.Term)):
+            key = ('-' if isinstance(entry, ast.Term) else '') + entry.id.name
+            if key in keys:
+                raise ValueError(f'Duplicate Fluent key in {source}: {key}')
+            keys.add(key)
+    if len(keys) == initial_key_count:
+        raise ValueError(f'No Fluent messages in {source}')
+    return contents, entries
+
+
+def validate_fluent_locale(entries, locale, source):
+    message = next(
+        (entry.value for entry in entries if isinstance(entry, ast.Message) and entry.id.name == 'locale'),
+        None,
+    )
+    elements = message.elements if message else []
+    if len(elements) != 1 or not isinstance(elements[0], ast.TextElement) or elements[0].value != locale:
+        raise ValueError(f'Expected locale = {locale} in {source}')
+
+
 def prepare(source, output):
     messages = {}
     resources = {}
     parser = FluentParser()
     for locale in LOCALES:
         catalog = source / locale / 'appointment'
-        vue = catalog / 'messages.json'
-        try:
-            messages[locale] = json.loads(vue.read_text(encoding='utf-8'), object_pairs_hook=unique_messages)
-        except ValueError as error:
-            raise ValueError(f'Invalid Vue catalog in {vue}: {error}') from error
-        validate_messages(messages[locale], vue)
+        messages[locale] = load_vue_catalog(catalog / 'messages.json')
         keys = set()
         for name in ('main.ftl', 'email.ftl'):
             resource = catalog / name
-            contents = resource.read_text(encoding='utf-8')
-            entries = parser.parse(contents).body
-            resource_keys = []
-            for entry in entries:
-                if isinstance(entry, ast.Junk):
-                    raise ValueError(f'Invalid Fluent message in {resource}: {entry.content}')
-                if isinstance(entry, (ast.Message, ast.Term)):
-                    key = ('-' if isinstance(entry, ast.Term) else '') + entry.id.name
-                    if key in keys:
-                        raise ValueError(f'Duplicate Fluent key in {resource}: {key}')
-                    keys.add(key)
-                    resource_keys.append(key)
-            if not resource_keys:
-                raise ValueError(f'No Fluent messages in {resource}')
+            contents, entries = load_fluent_resource(parser, resource, keys)
             if name == 'main.ftl':
-                locale_message = next(
-                    (entry.value for entry in entries if isinstance(entry, ast.Message) and entry.id.name == 'locale'),
-                    None,
-                )
-                elements = locale_message.elements if locale_message else []
-                if len(elements) != 1 or not isinstance(elements[0], ast.TextElement) or elements[0].value != locale:
-                    raise ValueError(f'Expected locale = {locale} in {resource}')
+                validate_fluent_locale(entries, locale, resource)
             resources[locale, name] = contents
+
+    validate_vue_expressions(messages)
 
     vue = output / 'frontend/src/locales/generated.json'
     vue.parent.mkdir(parents=True, exist_ok=True)
