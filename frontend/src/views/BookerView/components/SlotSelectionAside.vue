@@ -28,11 +28,12 @@ const guestUserName = ref<string>(userStore.authenticated ? userStore.data.name 
 const guestUserEmail = ref<string>(userStore.authenticated ? userStore.data.email : '');
 
 const timezone = computed(() => dj.tz.guess());
-const selectedSlotDate = computed(() => dj(selectedEvent.value?.start).format('LL'));
-const selectedSlotDateDayOfWeek = computed(() => dj(selectedEvent.value?.start).format('dddd'));
+const selectedSlotDate = computed(() => dj(selectedEvent.value?.start).locale(locale.value).format('LL'));
+const selectedSlotDateDayOfWeek = computed(() => dj(selectedEvent.value?.start).locale(locale.value).format('dddd'));
 const selectedSlotTimeDuration = computed(() => {
-  const startTime = dj(selectedEvent.value?.start).format('LT');
-  const endTime = dj(selectedEvent.value?.start).add(selectedEvent.value?.slot_duration, 'minutes').format('LT');
+  const start = dj(selectedEvent.value?.start).locale(locale.value);
+  const startTime = start.format('LT');
+  const endTime = start.add(selectedEvent.value?.slot_duration, 'minutes').format('LT');
 
   return t('dateTime.timeRangeTo', { start: startTime, end: endTime });
 });

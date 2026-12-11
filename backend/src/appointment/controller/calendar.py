@@ -206,7 +206,7 @@ class GoogleConnector(BaseConnector):
 
     def list_events(self, start, end):
         """find all events in given date range on the remote server"""
-        cache_scope = f'{start}_{end}'
+        cache_scope = f'{start}_{end}_{l10n("locale")}'
         cached_events = self.get_cached_events(cache_scope)
         if cached_events:
             return cached_events
@@ -244,7 +244,7 @@ class GoogleConnector(BaseConnector):
                 for attendee in attendees
             )
 
-            summary = event.get('summary', 'Title not found!')
+            summary = event.get('summary') or l10n('event-summary-default')
             description = event.get('description', '')
 
             all_day = 'date' in event.get('start')
@@ -583,7 +583,7 @@ class CalDavConnector(BaseConnector):
 
     def list_events(self, start, end):
         """find all events in given date range on the remote server"""
-        cache_scope = f'{start}_{end}'
+        cache_scope = f'{start}_{end}_{l10n("locale")}'
         cached_events = self.get_cached_events(cache_scope)
         if cached_events:
             return cached_events

@@ -2,7 +2,8 @@
 import { inject, ref, onMounted, watch, nextTick, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Alert, Availability, AvailabilitySet, CopyTemplate, SelectOption } from '@/models';
-import { isoWeekdaysKey, dayjsKey } from '@/keys';
+import { dayjsKey } from '@/keys';
+import { useIsoWeekdays } from '@/composables/dayjs';
 import { compareAvailabilityStart, deepClone, hhmmToMinutes } from '@/utils';
 import { DEFAULT_SLOT_DURATION } from '@/definitions';
 import AlertBox from '@/elements/AlertBox.vue';
@@ -12,8 +13,8 @@ import AvailabilityCopyDropdown from './AvailabilityCopyDropdown.vue';
 // icons
 import { PhPlus, PhTrash } from '@phosphor-icons/vue';
 
-const { t } = useI18n();
-const isoWeekdays = inject(isoWeekdaysKey);
+const { t, locale } = useI18n();
+const isoWeekdays = useIsoWeekdays();
 const dj = inject(dayjsKey);
 
 // component properties
@@ -41,16 +42,18 @@ const model = defineModel<number[]>({ default: [] });
 // Model for availability data
 const defaultAvailability = (dayOfWeek: number) =>
   ({ day_of_week: dayOfWeek, start_time: props.startTime, end_time: props.endTime }) as Availability;
-const initialAvailabilitySet = Object.fromEntries(isoWeekdays.map((d) => [d.iso, [defaultAvailability(d.iso)]]));
+const initialAvailabilitySet = Object.fromEntries(isoWeekdays.value.map((d) => [d.iso, [defaultAvailability(d.iso)]]));
 const availabilitySet = ref<AvailabilitySet>(initialAvailabilitySet);
-const validationErrors = ref<{ [k: string]: string[] }>(Object.fromEntries(isoWeekdays.map((d) => [d.iso, []])));
+const validationErrors = ref<{ [k: string]: string[] }>(Object.fromEntries(isoWeekdays.value.map((d) => [d.iso, []])));
 const validationErrorsExist = computed(() =>
   Object.values(validationErrors.value).some((e) => e.filter((d) => d == '').length)
 );
 
-const durationHumanized = computed(() => dj.duration(props.slotDuration, 'minutes').humanize());
-const disabledWeekdays = computed(() => isoWeekdays.map((d) => d.iso).filter((d) => !model.value.includes(d)));
-const validationAlert = { title: t('error.invalidTimeConfiguration', { value: durationHumanized.value }) } as Alert;
+const durationHumanized = computed(() => dj.duration(props.slotDuration, 'minutes').locale(locale.value).humanize());
+const disabledWeekdays = computed(() => isoWeekdays.value.map((d) => d.iso).filter((d) => !model.value.includes(d)));
+const validationAlert = computed<Alert>(() => ({
+  title: t('error.invalidTimeConfiguration', { value: durationHumanized.value }),
+}));
 
 /**
  * We create a set of availabilities, grouped by day of week. This ensures that we have every day of week available
@@ -58,7 +61,7 @@ const validationAlert = { title: t('error.invalidTimeConfiguration', { value: du
  */
 const defaultAvailabilitySet = () =>
   Object.fromEntries(
-    isoWeekdays.map((d) => {
+    isoWeekdays.value.map((d) => {
       const existing = props.availabilities.filter((a) => a.day_of_week === d.iso);
       return [d.iso, existing.length ? existing.sort(compareAvailabilityStart) : [defaultAvailability(d.iso)]];
     })
@@ -219,7 +222,7 @@ watch(
   () => props.availabilities,
   () => {
     availabilitySet.value = defaultAvailabilitySet();
-    validationErrors.value = Object.fromEntries(isoWeekdays.map((d) => [d.iso, []]));
+    validationErrors.value = Object.fromEntries(isoWeekdays.value.map((d) => [d.iso, []]));
   }
 );
 </script>

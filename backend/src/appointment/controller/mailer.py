@@ -18,8 +18,9 @@ from babel.dates import format_date
 from html import escape
 from fastapi.templating import Jinja2Templates
 
-from ..defines import BASE_PATH, FALLBACK_LOCALE, PRIVACY_POLICY_URL, TERMS_URL
+from ..defines import BASE_PATH, PRIVACY_POLICY_URL, TERMS_URL
 from ..l10n import l10n
+from ..middleware.l10n import resolve_locale
 
 
 def get_jinja():
@@ -71,7 +72,7 @@ class Mailer:
         self.body_plain = plain
         self.attachments = attachments
         self.method = method
-        self.lang = lang
+        self.lang = resolve_locale(lang or l10n('locale'))
 
     def _set_booking_time(self, date: datetime.datetime, duration: int):
         """Format the booking date and time for the email recipient."""
@@ -88,7 +89,7 @@ class Mailer:
             lang=self.lang,
         )
         self.timezone = f'({date.strftime("%Z")})' if date.tzinfo else ''
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self.day = format_date(date, format='full', locale=self.lang.replace('-', '_'))
 
     def html(self):
         """provide email body as html per default"""
@@ -344,7 +345,7 @@ class ConfirmationMail(BaseBookingMail):
         self.denyUrl = deny_url
         self.schedule_name = schedule_name
         self.appointment_slug = appointment_slug
-        default_kwargs = {'subject': l10n('confirm-mail-subject', {'name': name}, kwargs['lang'])}
+        default_kwargs = {'subject': l10n('confirm-mail-subject', {'name': name}, lang=kwargs.get('lang'))}
         super().__init__(name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs)
 
     def _attachments(self):
