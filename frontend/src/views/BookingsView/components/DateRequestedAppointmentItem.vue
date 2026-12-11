@@ -30,9 +30,9 @@ const formattedRequestDate = computed(() =>
   dj
     .utc(appointmentItem.value.requestDate)
     .tz(userStore.data.settings.timezone ?? dj.tz.guess())
-    .format('L, LT')
+    .format(t('dateTime.compactDateTime'))
 );
-const formattedMeetingDate = computed(() => dj(appointmentItem.value.meetingDate).format('L, LT'));
+const formattedMeetingDate = computed(() => dj(appointmentItem.value.meetingDate).format(t('dateTime.compactDateTime')));
 
 const emit = defineEmits(['select-appointment']);
 </script>

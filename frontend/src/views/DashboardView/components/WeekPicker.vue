@@ -29,27 +29,30 @@ const currentWeekLabel = computed(() => {
   void userStore.data.settings.language;
   const startDate = dj(props.activeDateRange.start).format('L');
   const endDate = dj(props.activeDateRange.end).format('L');
-  return startDate + ' – ' + endDate;
+  return t('dateTime.selectWeek', { start: startDate, end: endDate });
 });
 
 const previousWeekLabel = computed(() => {
   void userStore.data.settings.language;
   const prevStart = dj(props.activeDateRange.start).subtract(7, 'day').format('L');
   const prevEnd = dj(props.activeDateRange.start).subtract(1, 'day').format('L');
-  return t('label.previousWeek') + ': ' + prevStart + ' – ' + prevEnd;
+  return t('dateTime.previousWeek', { start: prevStart, end: prevEnd });
 });
 
 const nextWeekLabel = computed(() => {
   void userStore.data.settings.language;
   const nextStart = dj(props.activeDateRange.end).add(1, 'day').format('L');
   const nextEnd = dj(props.activeDateRange.end).add(7, 'day').format('L');
-  return t('label.nextWeek') + ': ' + nextStart + ' – ' + nextEnd;
+  return t('dateTime.nextWeek', { start: nextStart, end: nextEnd });
 });
 
 // Week picker button display text
 const weekPickerButtonText = computed(() => {
   void userStore.data.settings.language;
-  return `${dj(props.activeDateRange.start).format('MMMM DD')} – ${dj(props.activeDateRange.end).format('MMMM DD')}`;
+  return t('dateTime.weekRange', {
+    start: dj(props.activeDateRange.start).format(t('dateTime.weekDate')),
+    end: dj(props.activeDateRange.end).format(t('dateTime.weekDate')),
+  });
 });
 
 function onPreviousWeekButtonClicked() {
@@ -117,7 +120,7 @@ function onKeyDown(event: KeyboardEvent) {
     <button
       class="week-picker-button"
       @click="onWeekPickerClicked"
-      :aria-label="t('label.selectWeek') + ': ' + currentWeekLabel"
+      :aria-label="currentWeekLabel"
       :title="t('label.selectWeek')"
     >
       {{ weekPickerButtonText }}

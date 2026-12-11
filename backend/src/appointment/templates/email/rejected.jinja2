@@ -31,7 +31,7 @@
     {{ schedule_name }}
   </div>
   <div style="margin-bottom: 4px;">
-    {{ day }} {{ start_time }} {{ timezone }}
+    {{ l10n('mail-date-time', {'day': day, 'time': start_time, 'timezone': timezone}, lang=lang) }}
   </div>
   <div style="color: {{ colour_icon_secondary }}; font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 16px;">
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle;"><tr>

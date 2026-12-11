@@ -88,7 +88,7 @@ async function onDateChange(dateObj: TimeFormatted) {
 
         <div class="calendar-footer">
           <ph-globe size="16" />
-          <span>{{ t('label.timeZone') }}: {{ timezone }}</span>
+          <span>{{ t('dateTime.timezoneLabel', { timezone }) }}</span>
         </div>
       </div>
 

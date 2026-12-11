@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Dayjs } from 'dayjs';
+import { useI18n } from 'vue-i18n';
 import { computed, inject, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue';
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const dj = inject(dayjsKey);
+const { t } = useI18n();
 const appointmentStore = useAppointmentStore();
 const { appointments } = storeToRefs(appointmentStore);
 
@@ -41,7 +43,7 @@ const groupedAppointments = computed(() => {
     .sort(([a], [b]) => dj(a).valueOf() - dj(b).valueOf())
     .map(([day, appts]) => ({
       day,
-      label: dj(day).format('dddd, MMM D'),
+      label: dj(day).format(t('dateTime.weekdayDate')),
       appointments: appts
         .filter((a) => (props.filter === BookingsFilterOptions.Unconfirmed ? isUnconfirmed(a) : true))
         .sort((a, b) => dj(a.slots[0].start).valueOf() - dj(b.slots[0].start).valueOf()),
@@ -57,7 +59,7 @@ const emit = defineEmits(['select-appointment']);
       <ph-caret-left size="24" />
     </button>
 
-    <h1>{{ selectedMonth.format('MMMM YYYY') }}</h1>
+    <h1>{{ selectedMonth.format(t('dateTime.monthYear')) }}</h1>
 
     <button @click="selectedMonth = selectedMonth.add(1, 'month')">
       <ph-caret-right size="24" />

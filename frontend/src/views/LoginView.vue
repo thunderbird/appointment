@@ -149,7 +149,7 @@ const onEnter = () => {
 
       <primary-button
         class="btn-continue"
-        :title="t('label.login')"
+        :title="t('label.logIn')"
         :disabled="isLoading"
         @click="onEnter()"
         data-testid="login-continue-btn"
