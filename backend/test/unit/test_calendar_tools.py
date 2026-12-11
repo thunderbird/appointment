@@ -1,12 +1,23 @@
-from appointment.controller.calendar import Tools, GoogleConnector, CalDavConnector
+from appointment.controller.calendar import (
+    Tools,
+    GoogleConnector,
+    CalDavConnector,
+    PublicAddressAdapter,
+    PublicHTTPSConnectionPool,
+    PublicPeerMixin,
+    mount_public_address_adapter,
+)
 from appointment.database import schemas, models
-from appointment.exceptions.calendar import RemoteCalendarAuthenticationError
+from appointment.exceptions.calendar import RemoteCalendarAuthenticationError, TestConnectionFailed
 from datetime import datetime, timedelta, time, date, timezone
-from unittest.mock import Mock, MagicMock, PropertyMock
+from unittest.mock import Mock, MagicMock, PropertyMock, patch
 from starlette_context import request_cycle_context
 from appointment.middleware.l10n import L10n
 
 import pytest
+import requests
+import socket
+import threading
 import uuid
 import zoneinfo
 
@@ -331,6 +342,41 @@ class TestDnsCaldavLookup:
         host, ttl = Tools.dns_caldav_lookup('appointment.day')
         assert host is None
         assert ttl is None
+
+
+class TestWellKnownCaldavLookup:
+    @pytest.fixture(autouse=True)
+    def disallow_private_hosts(self, monkeypatch):
+        monkeypatch.delenv('CALDAV_ALLOW_PRIVATE_HOSTS', raising=False)
+
+    @pytest.mark.parametrize(
+        'url',
+        [
+            'http://127.0.0.1/',
+            'http://169.254.169.254/',
+            'http://10.0.0.5/',
+            'file:///',
+            'http://169.254.169.254\\@93.184.216.34/',
+        ],
+    )
+    def test_private_url_is_not_requested(self, url):
+        # Patch the network layer below the guard adapter
+        with patch('requests.adapters.HTTPAdapter.send') as mock_send:
+            assert Tools.well_known_caldav_lookup(url) is None
+            mock_send.assert_not_called()
+
+    def test_public_url_is_requested(self):
+        def send(request, *args, **kwargs):
+            response = requests.Response()
+            response.request = request
+            response.url = request.url
+            response.status_code = 302
+            response.headers['Location'] = 'https://93.184.216.34/dav'
+            return response
+
+        with patch('requests.adapters.HTTPAdapter.send', side_effect=send) as mock_send:
+            assert Tools.well_known_caldav_lookup('https://93.184.216.34/') == 'https://93.184.216.34/dav/'
+            assert mock_send.call_args.args[0].url == 'https://93.184.216.34/.well-known/caldav'
 
 
 class TestAvailableSlotsFromSchedule:
@@ -845,3 +891,162 @@ class TestVEventTimezoneFallback:
 
         call_kwargs = bg.add_task.call_args
         assert call_kwargs.kwargs['meeting_link_url'] is None
+
+
+class TestCalDavAddressGuard:
+    PUBLIC_URL = 'https://93.184.216.34/'
+    METADATA_URL = 'http://169.254.169.254/latest/meta-data/'
+
+    @pytest.fixture(autouse=True)
+    def disallow_private_hosts(self, monkeypatch):
+        monkeypatch.delenv('CALDAV_ALLOW_PRIVATE_HOSTS', raising=False)
+
+    @pytest.fixture
+    def fake_server(self, monkeypatch):
+        """Replaces the network layer below the guard adapter. Set `responder` to a function returning
+        (status, headers, body) for a request. Every request that reaches the network is recorded in `urls`."""
+
+        class FakeServer:
+            urls = []
+            responder = None
+
+        def send(adapter, request, *args, **kwargs):
+            FakeServer.urls.append(request.url)
+            status, headers, body = FakeServer.responder(request)
+            response = requests.Response()
+            response.request = request
+            response.url = request.url
+            response.status_code = status
+            response.headers.update(headers)
+            response._content = body
+            return response
+
+        monkeypatch.setattr(requests.adapters.HTTPAdapter, 'send', send)
+        FakeServer.urls = []
+        return FakeServer
+
+    def make_connector(self, url=PUBLIC_URL):
+        return CalDavConnector(
+            db=None, subscriber_id=1, calendar_id=None, redis_instance=None, url=url, user='test', password='test'
+        )
+
+    def test_private_redirect_is_not_followed(self, fake_server):
+        fake_server.responder = lambda request: (302, {'Location': self.METADATA_URL}, b'')
+
+        with pytest.raises(TestConnectionFailed):
+            self.make_connector().test_connection()
+
+        assert fake_server.urls
+        assert self.METADATA_URL not in fake_server.urls
+
+    def test_public_redirect_is_followed(self, fake_server):
+        target = 'https://93.184.216.35/dav/'
+        fake_server.responder = (
+            lambda request: (200, {}, b'') if request.url == target else (302, {'Location': target}, b'')
+        )
+
+        self.make_connector().client.session.get(self.PUBLIC_URL)
+
+        assert fake_server.urls == [self.PUBLIC_URL, target]
+
+    def test_private_calendar_home_set_is_not_requested(self, fake_server):
+        multistatus = f"""<?xml version="1.0" encoding="utf-8"?>
+            <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+              <d:response>
+                <d:href>/</d:href>
+                <d:propstat>
+                  <d:prop>
+                    <d:current-user-principal><d:href>/principal/</d:href></d:current-user-principal>
+                    <c:calendar-home-set><d:href>{self.METADATA_URL}</d:href></c:calendar-home-set>
+                  </d:prop>
+                  <d:status>HTTP/1.1 200 OK</d:status>
+                </d:propstat>
+              </d:response>
+            </d:multistatus>""".encode()
+        fake_server.responder = lambda request: (207, {'Content-Type': 'application/xml'}, multistatus)
+
+        with pytest.raises(TestConnectionFailed):
+            self.make_connector().test_connection()
+
+        assert fake_server.urls
+        assert self.METADATA_URL not in fake_server.urls
+
+    def test_private_url_is_not_requested(self, fake_server):
+        fake_server.responder = lambda request: (200, {}, b'')
+
+        with pytest.raises(TestConnectionFailed):
+            self.make_connector(self.METADATA_URL).test_connection()
+
+        assert fake_server.urls == []
+
+    def test_private_url_is_requested_when_enabled(self, fake_server, monkeypatch):
+        monkeypatch.setenv('CALDAV_ALLOW_PRIVATE_HOSTS', 'true')
+        fake_server.responder = lambda request: (200, {}, b'')
+
+        self.make_connector(self.METADATA_URL).client.session.get(self.METADATA_URL)
+
+        assert fake_server.urls == [self.METADATA_URL]
+
+
+class TestPublicPeerCheck:
+    """Simulates DNS rebinding: the url check passes, but the connection lands on a loopback address."""
+
+    @pytest.fixture
+    def local_server(self):
+        """Local HTTP server that records the bytes it receives and answers with 200 if it received a request."""
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(('127.0.0.1', 0))
+        server.listen(1)
+        server.settimeout(2)
+        received = []
+
+        def serve():
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            with conn:
+                conn.settimeout(1)
+                try:
+                    data = conn.recv(4096)
+                except OSError:
+                    data = b''
+                received.append(data)
+                if data:
+                    conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        yield f'http://127.0.0.1:{server.getsockname()[1]}/', received, thread
+        server.close()
+        thread.join(timeout=3)
+
+    @pytest.fixture(autouse=True)
+    def url_check_passes(self, monkeypatch):
+        monkeypatch.delenv('CALDAV_ALLOW_PRIVATE_HOSTS', raising=False)
+        monkeypatch.setattr('appointment.utils.is_public_url', lambda url: True)
+
+    def test_connection_to_private_peer_is_refused(self, local_server):
+        url, received, thread = local_server
+
+        with mount_public_address_adapter(requests.Session()) as session:
+            with pytest.raises(requests.exceptions.ConnectionError):
+                session.get(url)
+
+        thread.join(timeout=3)
+        assert not any(received)
+
+    def test_connection_to_private_peer_is_allowed_when_enabled(self, local_server, monkeypatch):
+        monkeypatch.setenv('CALDAV_ALLOW_PRIVATE_HOSTS', 'true')
+        url, received, thread = local_server
+
+        with mount_public_address_adapter(requests.Session()) as session:
+            assert session.get(url).status_code == 200
+
+        thread.join(timeout=3)
+        assert received and received[0].startswith(b'GET / HTTP/1.1')
+
+    def test_https_uses_peer_checking_connections(self):
+        adapter = PublicAddressAdapter()
+        assert adapter.poolmanager.pool_classes_by_scheme['https'] is PublicHTTPSConnectionPool
+        assert issubclass(PublicHTTPSConnectionPool.ConnectionCls, PublicPeerMixin)

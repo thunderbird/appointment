@@ -1,6 +1,8 @@
+import ipaddress
 import json
 import logging
 import os
+import socket
 import urllib.parse
 from urllib import parse
 from datetime import UTC, time, datetime, timedelta
@@ -10,6 +12,8 @@ from functools import cache
 from argon2 import PasswordHasher
 from sqlalchemy.engine.url import URL as sqlalchemy_url
 from sqlalchemy_utils.types.encrypted.encrypted_type import AesEngine
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 from appointment.database import repo
 from appointment.database.models import secret
@@ -35,6 +39,43 @@ def list_first(items: list, default=None):
 
 def is_valid_hostname(hostname: str, domain: str) -> bool:
     return hostname == domain or hostname.endswith(f'.{domain}')
+
+
+def private_hosts_allowed() -> bool:
+    """Local or self-hosted setups can allow non-public addresses by setting CALDAV_ALLOW_PRIVATE_HOSTS=true."""
+    return os.getenv('CALDAV_ALLOW_PRIVATE_HOSTS', 'false').lower() == 'true'
+
+
+def is_public_address(address: str) -> bool:
+    """Checks if an ip address string is a public address."""
+    # Strip a possible IPv6 zone id (e.g. fe80::1%eth0)
+    ip = ipaddress.ip_address(address.split('%')[0])
+    # Check the embedded IPv4 address of IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+def is_public_url(url: str) -> bool:
+    """Checks if an http(s) url only resolves to public addresses. Unresolvable hosts are considered not public.
+    Parses with urllib3 like requests does, since urllib.parse reads hosts differently (e.g. with backslashes)."""
+    if private_hosts_allowed():
+        return True
+
+    try:
+        parsed_url = parse_url(url)
+    except LocationParseError:
+        return False
+
+    if parsed_url.scheme not in ('http', 'https') or not parsed_url.host:
+        return False
+
+    try:
+        addresses = socket.getaddrinfo(parsed_url.host.strip('[]'), parsed_url.port, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, UnicodeError):
+        return False
+
+    return len(addresses) > 0 and all(is_public_address(address[4][0]) for address in addresses)
 
 
 def is_json(jsonstring: str):

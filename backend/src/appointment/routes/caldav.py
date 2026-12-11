@@ -92,6 +92,12 @@ def _request_appointment_app_password(token: str) -> str:
     raise RemoteCalendarConnectionError(reason=reason)
 
 
+def _ensure_public_url(url: str):
+    """Raises a `RemoteCalendarConnectionError` if the url doesn't point to a public address."""
+    if not utils.is_public_url(url):
+        raise RemoteCalendarConnectionError(reason=l10n('remote-calendar-reason-host-not-allowed'))
+
+
 def _resolve_caldav_url(connection_url: str, redis_client: Redis) -> str:
     """Resolves a CalDAV server URL via DNS SRV lookup, cache, and well-known fallback."""
     secure_protocol = 'https://' in connection_url
@@ -184,7 +190,10 @@ def caldav_autodiscover_auth(
     if any([(g in basename) for g in GOOGLE_CALDAV_DOMAINS]):
         raise GoogleCaldavNotSupported()
 
+    # Check both the given url and the resolved one, since DNS SRV and well-known lookups can point elsewhere
+    _ensure_public_url(connection.url)
     connection.url = _resolve_caldav_url(connection.url, redis_client)
+    _ensure_public_url(connection.url)
 
     con = CalDavConnector(
         db=db,
@@ -264,6 +273,8 @@ def create_my_calendar(
     subscriber: models.Subscriber = Depends(get_subscriber),
 ):
     """endpoint to add a new CalDav calendar for authenticated subscriber"""
+
+    _ensure_public_url(calendar.url)
 
     # Test the connection first
     con = CalDavConnector(

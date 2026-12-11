@@ -477,6 +477,8 @@ class TestCaldav:
         monkeypatch.setattr(CalDavConnector, 'test_connection', mock_test_connection)
         monkeypatch.setattr(CalDavConnector, '_is_supported', mock_is_supported)
         monkeypatch.setattr(CalDavConnector, 'bust_cached_events', mock_bust_cached_events)
+        # The test server hostname doesn't need to resolve
+        monkeypatch.setattr('appointment.utils.is_public_url', lambda url: True)
 
         # Call the /caldav/auth endpoint
         response = with_client.post(

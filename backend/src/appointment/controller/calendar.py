@@ -16,6 +16,9 @@ import caldav.lib.error
 import lxml.etree
 import requests
 import sentry_sdk
+import urllib3.connection
+import urllib3.connectionpool
+import urllib3.exceptions
 from dns.exception import DNSException
 from redis import Redis, RedisCluster
 from caldav import DAVClient
@@ -409,6 +412,57 @@ class GoogleConnector(BaseConnector):
         pass
 
 
+class PublicPeerMixin:
+    """Checks the address a connection actually reached before any data is sent, which also covers DNS rebinding."""
+
+    def _new_conn(self):
+        sock = super()._new_conn()
+        if not utils.private_hosts_allowed() and not utils.is_public_address(sock.getpeername()[0]):
+            sock.close()
+            raise urllib3.exceptions.NewConnectionError(self, 'Connection to a non-public address is not allowed')
+        return sock
+
+
+class PublicHTTPConnection(PublicPeerMixin, urllib3.connection.HTTPConnection):
+    pass
+
+
+class PublicHTTPSConnection(PublicPeerMixin, urllib3.connection.HTTPSConnection):
+    pass
+
+
+class PublicHTTPConnectionPool(urllib3.connectionpool.HTTPConnectionPool):
+    ConnectionCls = PublicHTTPConnection
+
+
+class PublicHTTPSConnectionPool(urllib3.connectionpool.HTTPSConnectionPool):
+    ConnectionCls = PublicHTTPSConnection
+
+
+class PublicAddressAdapter(requests.adapters.HTTPAdapter):
+    """Transport adapter that refuses every request to a non-public address. Covers redirects and server-provided
+    urls (e.g. a calendar-home-set on another host) as well as urls stored in the database."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {
+            'http': PublicHTTPConnectionPool,
+            'https': PublicHTTPSConnectionPool,
+        }
+
+    def send(self, request, *args, **kwargs):
+        if not utils.is_public_url(request.url):
+            raise requests.exceptions.InvalidURL('Request target is not allowed')
+        return super().send(request, *args, **kwargs)
+
+
+def mount_public_address_adapter(session: requests.Session) -> requests.Session:
+    """Sends all http(s) requests of the given session through the PublicAddressAdapter."""
+    session.mount('http://', PublicAddressAdapter())
+    session.mount('https://', PublicAddressAdapter())
+    return session
+
+
 class CalDavConnector(BaseConnector):
     def __init__(
         self, db: Session, subscriber_id: int, calendar_id: int, redis_instance, url: str, user: str, password: str
@@ -428,6 +482,7 @@ class CalDavConnector(BaseConnector):
 
         # connect to the CalDAV server
         self.client = DAVClient(url=self.url, username=self.user, password=self.password)
+        mount_public_address_adapter(self.client.session)
 
     def get_busy_time(self, calendar_ids: list, start: str, end: str):
         """Retrieve a list of { start, end } dicts that will indicate busy time for a user
@@ -1340,19 +1395,24 @@ class Tools:
 
     @staticmethod
     def well_known_caldav_lookup(url: str) -> str | None:
+        # Never send requests to non-public addresses
+        if not utils.is_public_url(url):
+            return None
+
         parsed_url = urlparse(url)
 
         # Do they have a well-known?
         if any([parsed_url.path == '', parsed_url.path == '/']) and parsed_url.hostname != '':
             try:
-                response = requests.get(urljoin(url, '/.well-known/caldav'), allow_redirects=False)
+                with mount_public_address_adapter(requests.Session()) as session:
+                    response = session.get(urljoin(url, '/.well-known/caldav'), allow_redirects=False)
                 if response.is_redirect:
                     redirect = response.headers.get('Location')
                     if redirect:
                         # Fastmail really needs that ending slash
                         return redirect if redirect.endswith('/') else redirect + '/'
-            except requests.exceptions.ConnectionError:
-                # Ignore connection errors here
+            except (requests.exceptions.ConnectionError, requests.exceptions.InvalidURL):
+                # Ignore connection errors and refused addresses here
                 pass
         return None
 

@@ -1,6 +1,7 @@
 import datetime
+import socket
 from datetime import time
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from freezegun import freeze_time
@@ -8,7 +9,7 @@ from freezegun import freeze_time
 from appointment.database import schemas
 from appointment.database.models import IsoWeekday
 from appointment.routes.schedule import is_this_a_valid_booking_time
-from appointment.utils import retrieve_user_url_data
+from appointment.utils import is_public_url, retrieve_user_url_data
 
 
 class TestRetrieveUserUrlData:
@@ -540,3 +541,73 @@ class TestIsAValidBookingTimeWithCustomAvailability:
 
         is_valid = is_this_a_valid_booking_time(schedule, s_a.slot)
         assert is_valid is True
+
+
+class TestIsPublicUrl:
+    @pytest.fixture(autouse=True)
+    def disallow_private_hosts(self, monkeypatch):
+        monkeypatch.delenv('CALDAV_ALLOW_PRIVATE_HOSTS', raising=False)
+
+    @pytest.mark.parametrize(
+        'url',
+        [
+            'http://127.0.0.1/',
+            'http://127.0.0.1:8080/dav/',
+            'https://10.0.0.5/',
+            'http://172.16.0.1/',
+            'http://192.168.1.1/',
+            'http://169.254.169.254/latest/meta-data/',
+            'http://100.64.0.1/',
+            'http://0.0.0.0/',
+            'http://224.0.0.1/',
+            'http://[::1]/',
+            'http://[::ffff:127.0.0.1]/',
+            'http://[fe80::1]/',
+            'http://[fd00::1]/',
+            'http://[fe80::1%25eth0]/',
+            # Requests connects to the host before the backslash, urllib.parse would read the one after the @
+            'http://127.0.0.1\\@93.184.216.34/',
+            'http://169.254.169.254\\@93.184.216.34/latest/meta-data/',
+        ],
+    )
+    def test_private_addresses(self, url):
+        assert is_public_url(url) is False
+
+    @pytest.mark.parametrize(
+        'url',
+        [
+            'http://93.184.216.34/',
+            'https://93.184.216.34:8443/dav/',
+            'http://[2606:4700::1]/',
+            'http://93.184.216.34\\@127.0.0.1/',
+        ],
+    )
+    def test_public_addresses(self, url):
+        assert is_public_url(url) is True
+
+    @pytest.mark.parametrize(
+        'url', ['ftp://93.184.216.34/', 'file:///etc/passwd', 'https://', 'not a url', 'http://a:b/']
+    )
+    def test_invalid_urls(self, url):
+        assert is_public_url(url) is False
+
+    def test_hostname_resolving_to_private_address(self):
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.0.0.5', 443)),
+        ]
+        with patch('appointment.utils.socket.getaddrinfo', return_value=addresses):
+            assert is_public_url('https://caldav.example.com/') is False
+
+    def test_hostname_resolving_to_public_address(self):
+        addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]
+        with patch('appointment.utils.socket.getaddrinfo', return_value=addresses):
+            assert is_public_url('https://caldav.example.com/') is True
+
+    def test_unresolvable_hostname(self):
+        with patch('appointment.utils.socket.getaddrinfo', side_effect=socket.gaierror):
+            assert is_public_url('https://caldav.example.invalid/') is False
+
+    def test_private_hosts_allowed_by_env(self, monkeypatch):
+        monkeypatch.setenv('CALDAV_ALLOW_PRIVATE_HOSTS', 'true')
+        assert is_public_url('http://127.0.0.1/') is True

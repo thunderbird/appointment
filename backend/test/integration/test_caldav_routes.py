@@ -455,3 +455,102 @@ class TestOidcAutodiscoverAuth:
         """Request without auth headers should be rejected."""
         response = with_client.post('/caldav/oidc/auth')
         assert response.status_code == 401, response.text
+
+
+class TestCaldavUrlGuard:
+    """Tests that user supplied CalDAV urls pointing to non-public addresses are refused"""
+
+    @pytest.fixture(autouse=True)
+    def connector_urls(self, with_client, monkeypatch):
+        """Requires with_client so its connector mock doesn't override the one below."""
+        monkeypatch.delenv('CALDAV_ALLOW_PRIVATE_HOSTS', raising=False)
+        monkeypatch.setattr(Tools, 'dns_caldav_lookup', lambda *a, **kw: (None, None))
+        monkeypatch.setattr(Tools, 'well_known_caldav_lookup', lambda *a, **kw: None)
+
+        # Record every connector that would be built, which means a request would be sent
+        connector_urls = []
+
+        def capturing_init(self_, db, redis_instance, url, user, password, subscriber_id, calendar_id):
+            connector_urls.append(url)
+
+        monkeypatch.setattr(CalDavConnector, '__init__', capturing_init)
+        monkeypatch.setattr(CalDavConnector, 'test_connection', lambda self_: True)
+        monkeypatch.setattr(CalDavConnector, 'sync_calendars', lambda self_, **kw: None)
+
+        return connector_urls
+
+    @pytest.mark.parametrize('url', ['http://127.0.0.1:8080/', 'http://169.254.169.254/', 'http://[::1]/', '10.0.0.5'])
+    def test_auth_refuses_private_url(self, with_client, url, connector_urls):
+        response = with_client.post(
+            '/caldav/auth', json={'url': url, 'user': 'test', 'password': 'test'}, headers=auth_headers
+        )
+
+        assert response.status_code == 400, response.text
+        assert response.json()['detail']['id'] == 'REMOTE_CALENDAR_CONNECTION_ERROR'
+        assert connector_urls == []
+
+    def test_auth_refuses_private_well_known_redirect(self, with_client, monkeypatch, connector_urls):
+        monkeypatch.setattr(
+            Tools, 'well_known_caldav_lookup', lambda *a, **kw: 'http://169.254.169.254/latest/meta-data/'
+        )
+
+        response = with_client.post(
+            '/caldav/auth',
+            json={'url': 'https://93.184.216.34', 'user': 'test', 'password': 'test'},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 400, response.text
+        assert connector_urls == []
+
+    def test_auth_refuses_private_dns_srv_target(self, with_client, monkeypatch, connector_urls):
+        monkeypatch.setattr(Tools, 'dns_caldav_lookup', lambda *a, **kw: ('https://127.0.0.1:443/', 300))
+
+        response = with_client.post(
+            '/caldav/auth',
+            json={'url': 'https://93.184.216.34', 'user': 'test', 'password': 'test'},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 400, response.text
+        assert connector_urls == []
+
+    def test_auth_allows_public_url(self, with_client, connector_urls):
+        response = with_client.post(
+            '/caldav/auth',
+            json={'url': 'https://93.184.216.34', 'user': 'test', 'password': 'test'},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200, response.text
+        assert connector_urls == ['https://93.184.216.34']
+
+    def test_auth_allows_private_url_when_enabled(self, with_client, monkeypatch, connector_urls):
+        monkeypatch.setenv('CALDAV_ALLOW_PRIVATE_HOSTS', 'true')
+
+        response = with_client.post(
+            '/caldav/auth',
+            json={'url': 'http://127.0.0.1:8080/', 'user': 'test', 'password': 'test'},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200, response.text
+        assert connector_urls == ['http://127.0.0.1:8080/']
+
+    def test_create_calendar_refuses_private_url(self, with_client, connector_urls):
+        response = with_client.post(
+            '/caldav',
+            json={
+                'title': 'Internal calendar',
+                'color': '#123456',
+                'provider': models.CalendarProvider.caldav.value,
+                'url': 'http://169.254.169.254/latest/meta-data/',
+                'user': 'test',
+                'password': 'test',
+            },
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 400, response.text
+        assert response.json()['detail']['id'] == 'REMOTE_CALENDAR_CONNECTION_ERROR'
+        assert connector_urls == []
