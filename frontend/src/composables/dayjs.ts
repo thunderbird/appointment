@@ -1,4 +1,4 @@
-import { App } from 'vue';
+import { App, computed, MaybeRef, unref, watch } from 'vue';
 import dayjs from 'dayjs';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
 import duration from 'dayjs/plugin/duration';
@@ -14,7 +14,9 @@ import timezone from 'dayjs/plugin/timezone';
 import weekday from 'dayjs/plugin/weekday';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import 'dayjs/locale/de';
-import { dayjsKey, isoWeekdaysKey, tzGuessKey } from '@/keys';
+import { dayjsKey, tzGuessKey } from '@/keys';
+import { useUserStore } from '@/stores/user-store';
+import { i18n } from '@/composables/i18n';
 import { arrayRotate } from '@/utils';
 
 export type IsoWeekday = {
@@ -24,8 +26,9 @@ export type IsoWeekday = {
   min: string;
 };
 
-export default function useDayJS(app: App<Element>, locale: string) {
-  dayjs.locale(locale);
+export default function useDayJS(app: App<Element>, locale: MaybeRef<string>) {
+  const stop = watch(() => unref(locale), (lang) => dayjs.locale(lang), { immediate: true, flush: 'sync' });
+  app.onUnmount(stop);
   dayjs.extend(advancedFormat);
   dayjs.extend(duration);
   dayjs.extend(isBetween);
@@ -43,27 +46,19 @@ export default function useDayJS(app: App<Element>, locale: string) {
   // Provide the configured dayjs instance as well es some helper functions
   app.provide(dayjsKey, dayjs);
   app.provide(tzGuessKey, dayjs.tz.guess());
+}
 
-  // User settings or locale aware first day of week
-  const user = JSON.parse(localStorage?.getItem('tba/user') ?? '{}');
-  const firstDayOfWeek = user.settings?.startOfWeek ?? dayjs.localeData().firstDayOfWeek();
-
-  // provide unified list of locale weekdays with Monday=1 to Sunday=7 (isoweekdays)
-  // taking locale first day of week into account
-  const isoWeekdays = [] as IsoWeekday[];
-  // Generate order list for all starting days
-  const defaultWeekdays = [1, 2, 3, 4, 5, 6, 7];
-  const orderedWeekdays = arrayRotate(defaultWeekdays, -defaultWeekdays.indexOf(firstDayOfWeek));
-
-  orderedWeekdays.forEach((i) => {
-    const n = i === 7 ? 0 : i;
-    isoWeekdays.push({
-      iso: i,
-      long: dayjs.weekdays()[n],
-      short: dayjs.weekdaysShort()[n],
-      min: dayjs.weekdaysMin()[n],
-    });
+// Day.js numbers Sunday as 0. Appointment stores ISO weekdays, where Sunday is 7.
+export function useIsoWeekdays() {
+  const user = useUserStore();
+  return computed<IsoWeekday[]>(() => {
+    const labels = dayjs().locale(i18n.locale.value).localeData();
+    const start = user.data.settings.startOfWeek ?? (labels.firstDayOfWeek() || 7);
+    return arrayRotate([1, 2, 3, 4, 5, 6, 7], 1 - start).map((iso) => ({
+      iso,
+      long: labels.weekdays()[iso % 7],
+      short: labels.weekdaysShort()[iso % 7],
+      min: labels.weekdaysMin()[iso % 7],
+    }));
   });
-
-  app.provide(isoWeekdaysKey, isoWeekdays);
 }

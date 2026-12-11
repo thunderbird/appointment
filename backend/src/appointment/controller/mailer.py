@@ -18,8 +18,9 @@ from babel.dates import format_date
 from html import escape
 from fastapi.templating import Jinja2Templates
 
-from ..defines import BASE_PATH, FALLBACK_LOCALE, PRIVACY_POLICY_URL, TERMS_URL
+from ..defines import BASE_PATH, PRIVACY_POLICY_URL, TERMS_URL
 from ..l10n import l10n
+from ..middleware.l10n import resolve_locale
 
 
 def get_jinja():
@@ -71,7 +72,7 @@ class Mailer:
         self.body_plain = plain
         self.attachments = attachments
         self.method = method
-        self.lang = lang
+        self.lang = resolve_locale(lang or l10n('locale'))
 
     def html(self):
         """provide email body as html per default"""
@@ -209,7 +210,7 @@ class BaseBookingMail(Mailer):
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone += f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self.day = format_date(date, format='full', locale=self.lang.replace('-', '_'))
 
     def _attachments(self):
         """We need these little icons for the message body"""
@@ -346,7 +347,7 @@ class ConfirmationMail(BaseBookingMail):
         self.denyUrl = deny_url
         self.schedule_name = schedule_name
         self.appointment_slug = appointment_slug
-        default_kwargs = {'subject': l10n('confirm-mail-subject', {'name': name}, kwargs['lang'])}
+        default_kwargs = {'subject': l10n('confirm-mail-subject', {'name': name}, lang=kwargs.get('lang'))}
         super().__init__(name=name, email=email, date=date, duration=duration, *args, **default_kwargs, **kwargs)
 
     def _attachments(self):
@@ -432,7 +433,7 @@ class CancelMail(Mailer):
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self.day = format_date(date, format='full', locale=self.lang.replace('-', '_'))
 
     def _attachments(self):
         """Icons for the message body"""
@@ -518,7 +519,7 @@ class RejectionMail(Mailer):
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self.day = format_date(date, format='full', locale=self.lang.replace('-', '_'))
 
     def _attachments(self):
         """Icons for the message body"""
@@ -597,7 +598,7 @@ class PendingRequestMail(Mailer):
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self.day = format_date(date, format='full', locale=self.lang.replace('-', '_'))
 
     def _attachments(self):
         """Icons for the message body"""

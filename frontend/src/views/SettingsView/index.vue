@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { PrimaryButton, LinkButton, NoticeBar, NoticeBarTypes, IconButton } from '@thunderbirdops/services-ui';
 import { enumToObject } from '@/utils';
-import { callKey, dayjsKey } from '@/keys';
+import { callKey } from '@/keys';
 import { SettingsSections } from '@/definitions';
 import { Alert, SubscriberResponse } from '@/models';
 import { useUserStore } from '@/stores/user-store';
@@ -23,8 +23,7 @@ import ConnectedApplications from './components/ConnectedApplications.vue';
 
 // component constants
 const call = inject(callKey);
-const dj = inject(dayjsKey);
-const { t, locale } = useI18n({ useScope: 'global' });
+const { t } = useI18n({ useScope: 'global' });
 const route = useRoute();
 const router = useRouter();
 
@@ -76,26 +75,13 @@ async function updatePreferences() {
 
   // Don't call the API if nothing hasn't changed
   if (JSON.stringify(obj) === JSON.stringify(originalValues)) {
-    return;
+    return false;
   }
 
   const { error }: SubscriberResponse = await call('me').put(obj).json();
+  if (error.value) throw error.value;
 
-  if (error.value) {
-    validationError.value = { title: (error.value as Error).message };
-    savingInProgress.value = false;
-    window.scrollTo(0, 0);
-    return;
-  }
-
-  // Update i18n locale to change language on the page without page refresh
-  locale.value = currentState.value.language;
-
-  // Update dayjs locale to match the new language
-  dj.locale(currentState.value.language);
-
-  // Update the userStore internal state with fresh backend values
-  await userStore.profile();
+  return true;
 }
 
 async function updateCalendarConnections() {
@@ -156,10 +142,22 @@ async function onSaveChanges() {
   savingInProgress.value = true;
 
   try {
-    await updatePreferences();
-    await updateCalendarConnections();
-    await updateScheduleDefaultCalendar();
-    await updateCalendarColors();
+    const preferencesSaved = await updatePreferences();
+    try {
+      await updateCalendarConnections();
+      await updateScheduleDefaultCalendar();
+      await updateCalendarColors();
+    } catch (error) {
+      // The preferences were already saved. Refresh them while preserving the calendar error.
+      if (preferencesSaved) await userStore.profile().catch(() => {});
+      throw error;
+    }
+
+    // Refresh the accepted locale after all save requests have finished.
+    if (preferencesSaved) {
+      const { error } = await userStore.profile();
+      if (error) throw error;
+    }
 
     // Reload data form backend to reset currentState vs initialState
     calendarStore.$reset();
@@ -169,7 +167,8 @@ async function onSaveChanges() {
     validationError.value = null;
     window.scrollTo(0, 0);
   } catch (error) {
-    validationError.value = { title: error } as Alert;
+    validationError.value = { title: error instanceof Error ? error.message : String(error) };
+    window.scrollTo(0, 0);
   } finally {
     savingInProgress.value = false;
   }

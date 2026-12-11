@@ -7,13 +7,15 @@ import caldav.lib.error
 import icalendar
 import lxml.etree
 import pytest
+from starlette_context import request_cycle_context
 
 from appointment.database.models import CalendarProvider
 from appointment.controller.calendar import CalDavConnector, GoogleConnector
 from appointment.database import schemas, models, repo
-from appointment.defines import GOOGLE_CALDAV_DOMAINS
+from appointment.defines import GOOGLE_CALDAV_DOMAINS, SUPPORTED_LOCALES
 from appointment.exceptions.calendar import TestConnectionFailed as CaldavTestConnectionFailed
 from appointment.exceptions.calendar import RemoteCalendarAuthenticationError
+from appointment.middleware.l10n import L10n
 
 from sqlalchemy import select
 
@@ -648,14 +650,20 @@ class TestCaldavListEvents:
         assert len(events) == 1
         assert events[0].all_day
 
-    def test_list_events_caches_the_result(self):
+    @pytest.mark.skipif('de' not in SUPPORTED_LOCALES, reason='Requires the German catalog')
+    def test_list_events_caches_localized_titles_by_language(self):
         vevent = MockVEvent(dtstart=datetime(2024, 1, 1, 9), dtend=datetime(2024, 1, 1, 10))
-        event = MockCaldavEvent(vevent)
-        connector = make_caldav_connector([event])
+        connector = make_caldav_connector([MockCaldavEvent(vevent)])
+        cache = {}
+        connector.get_cached_events.side_effect = cache.get
+        connector.put_cached_events.side_effect = cache.__setitem__
 
-        events = connector.list_events('2024-01-01', '2024-01-02')
+        for language, title in [('en', 'Untitled Event'), ('de', 'Termin ohne Titel'), ('en', 'Untitled Event')]:
+            with request_cycle_context({'l10n': L10n().get_fluent_with_header(language)}):
+                events = connector.list_events('2024-01-01', '2024-01-02')
+            assert events[0].title == title
 
-        connector.put_cached_events.assert_called_once_with('2024-01-01_2024-01-02', events)
+        assert connector.client.calendar.call_count == 2
 
 
 class TestCaldavListEventsErrors:
