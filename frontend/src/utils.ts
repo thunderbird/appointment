@@ -8,7 +8,6 @@ import {
   HTMLElementEvent,
   CalendarEvent,
   PydanticException,
-  User,
   Alert,
   ListResponse,
   Availability,
@@ -102,14 +101,6 @@ export const timeFormat = (): string => {
   return format === 24 ? 'HH:mm' : 'hh:mma';
 };
 
-// Check if we already have a local user preferred language
-// Otherwise just use the navigators language.
-// This functions works independent from Pinia stores so that
-// it can be called even if stores are not initialized yet.
-export const defaultLocale = () => {
-  const user = JSON.parse(localStorage?.getItem('tba/user') ?? '{}') as User;
-  return user?.settings?.language ?? navigator.language.split('-')[0];
-};
 
 // event popup handling
 export const initialEventPopupData: EventPopup = {
@@ -411,7 +402,6 @@ export const assignEventLanes = (
 export default {
   arrayRotate,
   timeFormat,
-  defaultLocale,
   initialEventPopupData,
   showEventPopup,
   handleFormError,

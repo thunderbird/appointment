@@ -44,7 +44,7 @@ const handleCloseAppointmentSlidingPanel = () => {
 };
 
 /* Filter Options */
-const filterOptions = [
+const filterOptions = computed(() => [
   {
     label: t('label.showAll'),
     value: BookingsFilterOptions.All,
@@ -53,10 +53,10 @@ const filterOptions = [
     label: t('label.unconfirmed'),
     value: BookingsFilterOptions.Unconfirmed,
   },
-];
+]);
 
 /* Sort Option */
-const sortOptions = [
+const sortOptions = computed(() => [
   {
     label: t('label.dateRequested'),
     value: BookingsSortOptions.DateRequested,
@@ -65,7 +65,7 @@ const sortOptions = [
     label: t('label.meetingDate'),
     value: BookingsSortOptions.MeetingDate,
   },
-];
+]);
 
 const showNoUnconfirmedBookings = computed(() => {
   return (

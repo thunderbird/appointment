@@ -14,6 +14,7 @@ from appointment.controller.mailer import (
     BookerCancelledMail,
 )
 from appointment.defines import APP_ENV_DEV
+from appointment.middleware.l10n import resolve_locale
 
 
 def send_invite_email(
@@ -39,7 +40,7 @@ def send_invite_email(
             duration=duration,
             to=to,
             attachments=[attachment],
-            lang=lang,
+            lang=resolve_locale(lang),
             meeting_link_url=meeting_link_url,
             cancel_url=cancel_url,
         )
@@ -66,7 +67,7 @@ def send_confirmation_email(
             schedule_name,
             appointment_slug,
             to=to,
-            lang=lang,
+            lang=resolve_locale(lang),
         )
         mail.send()
     except Exception as e:
@@ -79,7 +80,7 @@ def send_confirmation_email(
 def send_new_booking_email(name, email, date, duration, to, schedule_name, lang):
     # send notice mail to owner
     try:
-        mail = NewBookingMail(name, email, date, duration, schedule_name, to=to, lang=lang)
+        mail = NewBookingMail(name, email, date, duration, schedule_name, to=to, lang=resolve_locale(lang))
         mail.send()
     except Exception as e:
         if os.getenv('APP_ENV') == APP_ENV_DEV:
@@ -91,7 +92,7 @@ def send_new_booking_email(name, email, date, duration, to, schedule_name, lang)
 def send_booker_cancelled_email(name, email, date, duration, to, schedule_name, lang):
     # send notice mail to owner
     try:
-        mail = BookerCancelledMail(name, email, date, duration, schedule_name, to=to, lang=lang)
+        mail = BookerCancelledMail(name, email, date, duration, schedule_name, to=to, lang=resolve_locale(lang))
         mail.send()
     except Exception as e:
         if os.getenv('APP_ENV') == APP_ENV_DEV:
@@ -113,7 +114,7 @@ def send_pending_email(
             duration=duration,
             to=to,
             attachments=[attachment],
-            lang=lang,
+            lang=resolve_locale(lang),
             cancel_url=cancel_url,
         )
         mail.send()
@@ -146,7 +147,7 @@ def send_cancel_email(
             duration=duration,
             to=to,
             attachments=[attachment],
-            lang=lang,
+            lang=resolve_locale(lang),
             cancelled_by_attendee=cancelled_by_attendee,
         )
         mail.send()
@@ -168,7 +169,7 @@ def send_rejection_email(owner_name, owner_email, attendee_email, schedule_name,
             duration=duration,
             to=to,
             attachments=[attachment],
-            lang=lang,
+            lang=resolve_locale(lang),
         )
         mail.send()
     except Exception as e:
@@ -180,7 +181,7 @@ def send_rejection_email(owner_name, owner_email, attendee_email, schedule_name,
 
 def send_zoom_meeting_failed_email(to, appointment_title, lang):
     try:
-        mail = ZoomMeetingFailedMail(to=to, appointment_title=appointment_title, lang=lang)
+        mail = ZoomMeetingFailedMail(to=to, appointment_title=appointment_title, lang=resolve_locale(lang))
         mail.send()
     except Exception as e:
         if os.getenv('APP_ENV') == APP_ENV_DEV:

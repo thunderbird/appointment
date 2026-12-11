@@ -7,7 +7,7 @@ import { SelectOption } from '@/models';
 import { useAvailabilityStore } from '@/stores/availability-store';
 import { SegmentedControl } from '@thunderbirdops/services-ui';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const dj = inject(dayjsKey);
 
 const availabilityStore = useAvailabilityStore();
@@ -20,10 +20,10 @@ const bookingWindow = computed({
   },
 });
 
-const bookingWindowOptions: SelectOption[] = [1, 2, 3, 4].map((d) => ({
-  label: dj.duration(d, 'weeks').humanize(),
+const bookingWindowOptions = computed<SelectOption[]>(() => [1, 2, 3, 4].map((d) => ({
+  label: dj.duration(d, 'weeks').locale(locale.value).humanize(),
   value: d * 60 * 24 * 7,
-}));
+})));
 </script>
 
 <template>

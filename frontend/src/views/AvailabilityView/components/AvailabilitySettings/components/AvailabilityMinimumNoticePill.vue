@@ -7,7 +7,7 @@ import { SelectOption } from '@/models';
 import { useAvailabilityStore } from '@/stores/availability-store';
 import { SegmentedControl } from '@thunderbirdops/services-ui';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const dj = inject(dayjsKey);
 
 const availabilityStore = useAvailabilityStore();
@@ -20,7 +20,7 @@ const minimumNotice = computed({
   },
 });
 
-const earliestOptions: SelectOption[] = [0, 0.5, 1, 2, 3, 4, 5].map((d) => {
+const earliestOptions = computed<SelectOption[]>(() => [0, 0.5, 1, 2, 3, 4, 5].map((d) => {
   // Special case to avoid "in a few seconds"
   if (d === 0) {
     return {
@@ -30,10 +30,10 @@ const earliestOptions: SelectOption[] = [0, 0.5, 1, 2, 3, 4, 5].map((d) => {
   }
 
   return {
-    label: dj.duration(d, 'days').humanize(),
+    label: dj.duration(d, 'days').locale(locale.value).humanize(),
     value: d * 60 * 24,
   };
-});
+}));
 </script>
 
 <template>
