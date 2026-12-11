@@ -1,6 +1,7 @@
 from typing import Union, Dict, Any
 
 from starlette_context import context, errors
+from .defines import FALLBACK_LOCALE
 from .middleware.l10n import get_fluent
 
 
@@ -14,9 +15,9 @@ def l10n(msg_id: str, args: Union[Dict[str, Any], None] = None, lang: str = None
 
     # Get locale from context
     try:
-        if 'l10n' not in context:
-            return msg_id
+        if 'l10n' in context:
+            return context['l10n'](msg_id, args)
     except errors.ContextDoesNotExistError:
-        return msg_id
+        pass
 
-    return context['l10n'](msg_id, args)
+    return get_fluent([FALLBACK_LOCALE])(msg_id, args)

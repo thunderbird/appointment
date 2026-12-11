@@ -34,7 +34,7 @@ const selectedSlotTimeDuration = computed(() => {
   const startTime = dj(selectedEvent.value?.start).format('LT');
   const endTime = dj(selectedEvent.value?.start).add(selectedEvent.value?.slot_duration, 'minutes').format('LT');
 
-  return `${startTime} ${t('label.to')} ${endTime}`;
+  return t('dateTime.timeRangeTo', { start: startTime, end: endTime });
 });
 
 /**
@@ -129,12 +129,10 @@ const bookEvent = async () => {
           </div>
           <div class="appointment-card-inner-details-item">
             <ph-clock size="20" />
-            <span>{{ t('units.minutes', { value: selectedEvent.slot_duration }) }}</span>
+            <span>{{ t('units.minutes', { value: selectedEvent.slot_duration }, selectedEvent.slot_duration) }}</span>
           </div>
           <div class="appointment-card-inner-details-item">
             <ph-map-pin size="20" />
-            <!-- TODO: We are currently only allowing for events to be online but the backend defaults to in person -->
-            <!-- <span>{{ selectedEvent.location_type === EventLocationType.Online ? t('label.virtual') : t('label.inPerson') }}</span> -->
             <span>{{ t('label.virtual') }}</span>
           </div>
         </div>

@@ -139,7 +139,7 @@ class TestAppointment:
         assert len(events) == 4, 'Should process 4 valid events and filter out 2 invalid ones'
 
         # Check that events with missing summary get default title
-        events_with_default_title = [e for e in events if 'event-summary-default' in e.title]
+        events_with_default_title = [e for e in events if e.title == 'Untitled Event']
         assert len(events_with_default_title) == 2, 'Events without summary should get default title'
 
         # Check that all events have required fields

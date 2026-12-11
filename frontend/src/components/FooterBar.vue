@@ -30,7 +30,7 @@ const appointmentLoggedInNavItems = [
     <template #default>
       <nav class="appointment-navigation">
         <div class="top-row">
-          <img src="@/assets/svg/thunderbird-logo.svg" alt="Thunderbird Logo" />
+          <img src="@/assets/svg/thunderbird-logo.svg" :alt="$t('label.thunderbirdLogo')" />
 
           <ul v-if="isAuthenticated">
             <li v-for="navItem in appointmentLoggedInNavItems" :key="navItem.route">

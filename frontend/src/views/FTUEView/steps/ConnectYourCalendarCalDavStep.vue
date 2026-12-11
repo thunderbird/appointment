@@ -16,7 +16,6 @@ const ftueStore = useFTUEStore();
 const { t } = useI18n();
 
 const calendarUrl = ref(null);
-const noSignInCredentialsRequired = ref(false);
 const username = ref(null);
 const password = ref(null);
 const errorMessage = ref<{ boldSegment?: string; title: string; details?: string } | null>(null);
@@ -38,9 +37,7 @@ const onContinueButtonClick = async () => {
   calendarUrlErrorMessage.value = null;
 
   try {
-    const payload = noSignInCredentialsRequired.value
-      ? { url: calendarUrl.value }
-      : { url: calendarUrl.value, user: username.value, password: password.value };
+    const payload = { url: calendarUrl.value, user: username.value, password: password.value };
 
     const { error, data }: CalendarListResponse = await call('caldav/auth').post(payload).json();
 
@@ -111,23 +108,11 @@ const onContinueButtonClick = async () => {
   </p>
 
   <form ref="formRef" @submit.prevent @keyup.enter="onContinueButtonClick">
-    <!-- TODO: Implement this checkbox when we support anonymous CalDAV servers -->
-    <!-- https://github.com/thunderbird/appointment/issues/1363 -->
-    <!-- <div class="no-sign-in-credentials-checkbox">
-      <checkbox-input
-        name="noSignInCredentialsRequired"
-        :label="t('ftue.noSignInCredentialsRequired')"
-        class="no-sign-in-credentials-checkbox"
-        v-model="noSignInCredentialsRequired"
-      />
-    </div> -->
-
     <div class="credentials-container">
       <text-input
         name="username"
         required
         v-model="username"
-        :disabled="noSignInCredentialsRequired"
         class="username-input"
       >
         {{ t('label.username') }}
@@ -138,7 +123,6 @@ const onContinueButtonClick = async () => {
         type="password"
         required
         v-model="password"
-        :disabled="noSignInCredentialsRequired"
         class="app-password-input"
       >
         {{ t('label.appPassword') }}
@@ -193,10 +177,6 @@ form {
 
 .notice-bar {
   margin-block-end: 1.5rem;
-}
-
-.no-sign-in-credentials-checkbox {
-  margin-block-end: 2.25rem;
 }
 
 .credentials-container {

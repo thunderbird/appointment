@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { createFetch } from '@vueuse/core';
 import { inject, provide, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -28,6 +29,7 @@ import { isOidcAuth } from '@/composables/authSchemes';
 import NavBarMobile from './components/NavBarMobile.vue';
 
 // component constants
+const { t } = useI18n();
 const user = useUserStore();
 const apiUrl = inject(apiUrlKey);
 const route = useRoute();
@@ -88,8 +90,8 @@ const call = createFetch({
         // Update our site notification store with the error details
         showNotification(
           data.detail.error,
-          'Action needed!',
-          data.detail?.message || 'Please re-connect with Google',
+          t('error.actionNeededUrgent'),
+          data.detail?.message || t('error.googleReconnect'),
           url
         );
       } else if (response && response.status === 401 && data?.detail?.id === 'INVALID_TOKEN') {
