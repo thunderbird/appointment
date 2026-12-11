@@ -1,4 +1,5 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
+import { test } from '../utils/browserstack-test';
 import { BookingPage } from '../pages/booking-page';
 import { DashboardPage } from '../pages/dashboard-page';
 import { TBAcctsPage } from '../pages/tb-accts-page';
@@ -142,8 +143,24 @@ test.describe('book an appointment', () => {
     // Convert the selected DOM slot into the date/time format displayed by the
     // booking confirmation dialog and verify that the requested slot matches.
     const expectedSlotDate = await bookingPage.getDateFromSlotString(selectedSlot);
-    const expectedSlotTime = await bookingPage.getStartTimeFromSlotString(selectedSlot);
-    const expectedConfirmationDateTime = `${expectedSlotDate} from ${expectedSlotTime}`;
+    let expectedConfirmationDateTime: string;
+    if (testPlatform === 'ios') {
+      // The confirmation uses Safari's locale to choose the hour format.
+      const uses12HourTime = await page.evaluate(
+        () => new Intl.DateTimeFormat(navigator.language, { hour: 'numeric' }).resolvedOptions().hour12 ?? true,
+      );
+      const [, slotTime] = selectedSlot.split(' ');
+      const [hours, minutes] = slotTime.split(':');
+      const hour = Number(hours);
+      const hour12 = String(hour % 12 || 12).padStart(2, '0');
+      const slotStart = uses12HourTime ? `${hour12}:${minutes}${hour < 12 ? 'am' : 'pm'}` : slotTime;
+
+      // Include the range separator so a 24-hour match cannot stop before am or pm.
+      expectedConfirmationDateTime = `${expectedSlotDate} from ${slotStart} –`;
+    } else {
+      const expectedSlotTime = await bookingPage.getStartTimeFromSlotString(selectedSlot);
+      expectedConfirmationDateTime = `${expectedSlotDate} from ${expectedSlotTime}`;
+    }
     console.log(`expect this time slot to be on the confirmation dialog: '${expectedConfirmationDateTime}'`);
 
     const confirmationDateTime: Locator = page.getByText(expectedConfirmationDateTime);

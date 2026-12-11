@@ -8,10 +8,10 @@ import {
   APPT_TARGET_ENV,
   APPT_URL,
   APPT_PAGE_TITLE,
+  IOS_SAFARI_PROJECT,
   APPT_DISPLAY_NAME,
   APPT_TIMEZONE_SETTING_PRIMARY,
   APPT_BROWSER_STORE_LANGUAGE_EN,
-  APPT_BROWSER_STORE_THEME_LIGHT,
   APPT_BROWSER_STORE_START_WEEK_SUN,
   TIMEOUT_1_SECOND,
   TIMEOUT_2_SECONDS,
@@ -66,6 +66,9 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
   const tbAcctsSignInPage = new TBAcctsPage(page);
   type SignInState = 'authenticated' | 'local-sign-in' | 'oidc-sign-in' | 'loading';
 
+  const isIosSafari = testProjectName === IOS_SAFARI_PROJECT;
+  const authenticatedContent = page.locator('main.private-route');
+  const signInError = page.locator('.panel-contents .notice-bar.critical, .login-wrapper .notice-bar.critical').first();
   let profileLoadedSuccessfully = false;
 
   // The dashboard validates the access token by loading the user's profile.
@@ -81,13 +84,28 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
     }
   };
 
-  page.on('response', trackProfileResponse);
-  await page.goto(`${APPT_URL}`);
+  const gotoAppointment = () => isIosSafari
+    ? page.goto(APPT_URL, { waitUntil: 'domcontentloaded' })
+    : page.goto(APPT_URL);
+
+  // The real iOS bridge does not reliably report fetch/XHR events. Use the
+  // private app shell, which is rendered after the post-login profile load.
+  const isAuthenticated = async () => {
+    if (!isIosSafari) return profileLoadedSuccessfully;
+    if (await authenticatedContent.isVisible()) return true;
+    if (await signInError.isVisible()) {
+      throw new Error('Appointment sign-in displayed an error on iOS Safari.');
+    }
+    return false;
+  };
+
+  if (!isIosSafari) page.on('response', trackProfileResponse);
+  await gotoAppointment();
 
   const getSignInState = async (): Promise<SignInState> => {
     // A successful profile response proves that the backend accepted the
     // current access token. URL or title alone can reflect stale client state.
-    if (profileLoadedSuccessfully) {
+    if (await isAuthenticated()) {
       return 'authenticated';
     }
 
@@ -95,7 +113,8 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
       return 'local-sign-in';
     }
 
-    if (await tbAcctsSignInPage.signInHeaderText.isVisible()) {
+    const oidcSignIn = isIosSafari ? tbAcctsSignInPage.emailInput : tbAcctsSignInPage.signInHeaderText;
+    if (await oidcSignIn.isVisible()) {
       return 'oidc-sign-in';
     }
 
@@ -122,10 +141,9 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
       await tbAcctsSignInPage.signIn(testProjectName);
     }
 
-    // If a login was required, wait for its profile request to prove that the
-    // replacement token was accepted before allowing another navigation.
+    // Wait for the signed-in state before allowing another navigation.
     await expect
-      .poll(() => profileLoadedSuccessfully, {
+      .poll(isAuthenticated, {
         timeout: TIMEOUT_60_SECONDS,
         message: 'Waiting for Appointment to validate the signed-in user profile',
       })
@@ -168,17 +186,16 @@ export const navigateToAppointmentAndSignIn = async (page: Page, testProjectName
     // start the configured login flow. An active OIDC SSO cookie may complete
     // it automatically; otherwise the helper waits for and fills the form.
     await page.evaluate(() => window.localStorage.removeItem('tba/user'));
-    await page.goto(`${APPT_URL}`);
+    await gotoAppointment();
     await completeSignInIfRequired();
   }
 
-  // The successful profile response above is the authoritative authentication
-  // check. Do not additionally wait for a specific client-side route here:
-  // BrowserStack iOS can continue reporting the transient post-login URL even
-  // after Appointment has rendered the authenticated UI. Each caller performs
-  // an explicit page.goto() to the page it needs immediately after this helper.
-  await expect(page).toHaveTitle(/Appointment/i, { timeout: TIMEOUT_60_SECONDS });
-  page.off('response', trackProfileResponse);
+  // iOS can retain a transient post-login URL after the private shell renders.
+  // The rendered shell is already the readiness check on that platform.
+  if (!isIosSafari) {
+    await expect(page).toHaveTitle(/Appointment/i, { timeout: TIMEOUT_60_SECONDS });
+    page.off('response', trackProfileResponse);
+  }
 }
 
 /**
@@ -228,7 +245,6 @@ export const setDefaultUserSettingsLocalStore = async (page: Page, setTimeZone: 
   localUserStoreData['name'] = APPT_DISPLAY_NAME;
   localUserStoreData['settings'] = {
       "language": APPT_BROWSER_STORE_LANGUAGE_EN,
-      "colourScheme": APPT_BROWSER_STORE_THEME_LIGHT,
       "timezone": setTimeZone,
       "startOfWeek": APPT_BROWSER_STORE_START_WEEK_SUN,
   }

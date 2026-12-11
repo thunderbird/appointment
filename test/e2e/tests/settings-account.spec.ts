@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { registerMobileTeardown, test } from '../utils/browserstack-test';
 import { AvailabilityPage } from '../pages/availability-page';
 import { SettingsPage } from '../pages/settings-page';
 import { ensureWeAreSignedIn, getTestPlatform, mobileSignInAndSetup } from '../utils/utils';
@@ -57,13 +58,7 @@ test.describe('account settings', {
     }
   });
 
-  test.afterEach(async ({ page }, testInfo) => {
-    // Close pages created for mobile tests so they do not remain open as tabs
-    // on BrowserStack devices. Desktop fixtures manage their own page lifetime.
-    if (getTestPlatform(testInfo.project.name) !== 'desktop') {
-      await page.close();
-    }
-  });
+  registerMobileTeardown();
 
   test('verify account settings', async ({ page }, testInfo) => {
     const testPlatform = getTestPlatform(testInfo.project.name);
@@ -116,16 +111,4 @@ test.describe('account settings', {
     await expect(availabilityPage.setAvailabilityText).toBeVisible();
   });
 
-  test.afterAll(async ({ browser }, testInfo) => {
-    const projectName = testInfo.project.name;
-    const testPlatform = getTestPlatform(projectName);
-    const isLocalMobileView = projectName.toLowerCase().includes('view');
-
-    // Explicitly close BrowserStack real-device sessions when this spec is
-    // complete. Closing the browser breaks subsequent tests when using the
-    // local Playwright mobile viewport, so leave `*-View` projects open.
-    if (testPlatform !== 'desktop' && !isLocalMobileView) {
-      await browser.close();
-    }
-  });
 });
