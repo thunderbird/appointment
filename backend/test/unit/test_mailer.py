@@ -52,6 +52,38 @@ class TestMailer:
         assert f'href="{PRIVACY_POLICY_URL}"' in html
         assert f'href="{TERMS_URL}"' in html
 
+    def test_footer_names_company(self, with_l10n):
+        mailer = InvitationMail(
+            to='to@example.org',
+            name='fake',
+            email='fake@example.org',
+            schedule_name='test',
+            attendee_email='fake@example.org',
+            date=datetime.datetime.now(),
+            duration=30,
+            attachments=[Attachment(mime=('text', 'calendar'), filename='test.ics', data=b'')],
+        )
+        html = mailer.html()
+        assert 'Thunderbird Technologies Corporation. Proudly part of the Mozilla family.' in html
+        assert 'MZLA' not in html
+        assert 'thunderbirds-new-home' not in html
+
+    def test_footer_names_company_in_german(self):
+        with request_cycle_context({'l10n': L10n().get_fluent_with_header('de')}):
+            mailer = InvitationMail(
+                to='to@example.org',
+                name='fake',
+                email='fake@example.org',
+                schedule_name='test',
+                attendee_email='fake@example.org',
+                date=datetime.datetime.now(),
+                duration=30,
+                attachments=[Attachment(mime=('text', 'calendar'), filename='test.ics', data=b'')],
+            )
+            html = mailer.html()
+        assert 'Thunderbird Technologies Corporation. Wir sind stolz darauf, Teil der Mozilla-Familie zu sein.' in html
+        assert 'MZLA' not in html
+
     def test_invite_without_meeting_link(self, with_l10n):
         mailer = InvitationMail(
             to='to@example.org',

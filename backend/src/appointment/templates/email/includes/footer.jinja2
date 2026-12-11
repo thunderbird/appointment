@@ -1,5 +1,4 @@
-{% set mzla_link = '<a href="%(url)s" style="color:%(colour)s;">%(label)s</a>'|format(url='https://blog.thunderbird.net/2020/01/thunderbirds-new-home', colour=colour_text_base, label='MZLA Technologies Corporation') %}
-{% set copy_list = l10n('mail-brand-footer', {'mzla_link': mzla_link}, lang if lang else None).split("\n") %}
+{% set copy_list = l10n('mail-brand-footer', lang=lang if lang else None).split("\n") %}
 <div style="font-size: 11px; font-weight: 400; text-align: center;">
   <div style="margin-bottom: 12px;">
     <a
