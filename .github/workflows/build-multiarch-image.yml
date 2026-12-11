@@ -75,6 +75,12 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      - name: Install prepared translations
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: appointment-locales
+          path: .
+
       - name: Log in to GHCR
         uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
         with:
@@ -96,6 +102,11 @@ jobs:
           # RELEASE_VERSION is consumed by backend/Dockerfile; harmless (unused) for the frontend build.
           RELEASE_VERSION: ${{ github.sha }}
         run: |
+          test -s frontend/src/locales/generated.json
+          for locale in de fr it ja; do
+            test -s "backend/src/appointment/l10n/$locale/main.ftl"
+            test -s "backend/src/appointment/l10n/$locale/email.ftl"
+          done
           # Build this single platform and push to GHCR by digest only (no tag).
           # push-by-digest keeps the pushed image anonymous so both arch runners
           # push concurrently without clobbering a shared tag; the merge job

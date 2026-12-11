@@ -261,7 +261,6 @@
     "host": "Host",
     "ideas": "Ideas?",
     "immediately": "instant",
-    "language": "Language",
     "learnMore": "Learn more",
     "legal": "Legal",
     "loading": "Loading",
@@ -353,10 +352,6 @@
     "youAreNotBookable": "You're not bookable",
     "youHaveUnsavedChanges": "You have unsaved changes",
     "yourAppointmentWillBeConfirmedAutomatically": "Your appointment will be confirmed automatically."
-  },
-  "locales": {
-    "de": "German",
-    "en": "English"
   },
   "login": {
     "form": {

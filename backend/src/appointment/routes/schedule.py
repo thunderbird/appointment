@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from ..defines import FALLBACK_LOCALE
+from ..middleware.l10n import L10n
 from ..exceptions import validation
 from ..exceptions.calendar import EventNotCreatedException, EventNotDeletedException
 from ..exceptions.misc import UnexpectedBehaviourWarning
@@ -438,7 +439,9 @@ def request_schedule_availability_slot(
         slot = repo.slot.add_for_schedule(db, slot, schedule.id)
 
         # create attendee for this slot
-        attendee = repo.slot.add_attendee_to_slot(db, slot.id, s_a.attendee)
+        attendee_language = L10n().parse_accept_language(request.headers.get('accept-language', FALLBACK_LOCALE))[0]
+        attendee_data = s_a.attendee.model_copy(update={'language': attendee_language})
+        attendee = repo.slot.add_attendee_to_slot(db, slot.id, attendee_data)
 
         # Create a pending appointment
         use_google_invite = (
@@ -578,7 +581,8 @@ def decide_on_schedule_availability_slot(
     redis=Depends(get_redis),
     google_client: GoogleClient = Depends(get_google_client),
 ):
-    """endpoint to react to owners decision to a request of a time slot of his public link"""
+    """Handle the owner's decision on a booking requested through their public link."""
+
     subscriber_from_url = repo.subscriber.verify_link(db, data.owner_url)
 
     if not subscriber_from_url or subscriber_from_url.id != subscriber.id:

@@ -2,8 +2,8 @@ import os
 import sys
 from enum import StrEnum
 from functools import cache
+from pathlib import Path
 
-SUPPORTED_LOCALES = ['en', 'de']
 FALLBACK_LOCALE = 'en'
 
 DATEFMT = '%Y-%m-%d'
@@ -49,6 +49,17 @@ ACCOUNTS_CALDAV_SETUP_RETRY_DELAY_SECONDS = 2
 
 # Resolves to absolute appointment package path
 BASE_PATH = f'{sys.modules["appointment"].__path__[0]}'
+
+SUPPORTED_LOCALES = [
+    FALLBACK_LOCALE,
+    *sorted(
+        directory.name
+        for directory in (Path(BASE_PATH) / 'l10n').iterdir()
+        if directory.name != FALLBACK_LOCALE
+        and (directory / 'main.ftl').is_file()
+        and (directory / 'email.ftl').is_file()
+    ),
+]
 
 ONE_DAY_IN_SECONDS = 86400
 SEVEN_DAYS_IN_SECONDS = 604800

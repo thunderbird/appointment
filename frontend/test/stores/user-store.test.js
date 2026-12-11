@@ -171,9 +171,51 @@ describe('User Store', () => {
     expect(user.data.name).toBeTruthy();
     expect(user.data.level).toBeTruthy();
     expect(user.data.settings.timezone).toBeTruthy();
-    expect(user.data.settings.language).toBeTruthy();
+    expect(user.data.settings.language).toBeNull();
+    expect(user.data.settings.localeSource).toBeUndefined();
     expect(user.data.settings.startOfWeek).toBeTruthy();
     expect(user.data.signedUrl).toBeTruthy();
+  });
+
+  test.each([200, 409])('preserves the outcome of a profile save across token renewal (%i)', async (status) => {
+    const user = createUserStore(createFetch({
+      baseUrl: API_URL,
+      options: { beforeFetch: async ({ options }) => beforeFetch(options, user) },
+    }));
+    user.data.id = 1;
+    user.data.accessToken = 'old-token';
+    user.data.name = 'Before';
+    const saveStarted = Promise.withResolvers();
+    const finishSave = Promise.withResolvers();
+
+    server.use(
+      http.put(`${API_URL}/me`, async () => {
+        saveStarted.resolve();
+        await finishSave.promise;
+        return HttpResponse.json(
+          status === 200 ? { id: 1, name: 'Old response' } : { detail: 'Profile conflict' },
+          { status },
+        );
+      }),
+      http.get(`${API_URL}/me`, ({ request }) => {
+        expect(request.headers.get('authorization')).toBe('Bearer renewed-token');
+        return HttpResponse.json({ id: 1, name: 'Current profile', email: 'owner@example.org' });
+      }),
+    );
+
+    const save = user.updateUser({ name: 'Requested name' });
+    await saveStarted.promise;
+    user.data.accessToken = 'renewed-token';
+    finishSave.resolve();
+
+    const { error } = await save;
+    if (status === 200) {
+      expect(error).toBe(false);
+      expect(user.data.name).toBe('Current profile');
+    } else {
+      expect(error).toBeTruthy();
+      expect(user.data.name).toBe('Before');
+    }
   });
 
   test('mySlug picks the first schedule slug', () => {

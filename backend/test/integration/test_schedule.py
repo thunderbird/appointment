@@ -1208,7 +1208,7 @@ class TestRequestScheduleAvailability:
             assert email_tasks.send_invite_email in send_invite_email_call[0]
             assert email_tasks.send_new_booking_email in send_new_booking_email_call[0]
 
-    def test_event_title_uses_bookee_language_instead_of_owner(
+    def test_public_booking_uses_browser_for_attendee_and_cached_language_for_owner(
         self,
         monkeypatch,
         with_db,
@@ -1217,8 +1217,9 @@ class TestRequestScheduleAvailability:
         make_caldav_calendar,
         make_schedule,
         mock_connector,
+        with_test_locales,
     ):
-        "Test that the event title is in the owner's language, not the bookee's."
+        """Public booking captures the browser language and keeps the owner's locale for their calendar and mail."""
 
         start_date = date(2024, 4, 1)
         start_time = time(9, tzinfo=UTC)
@@ -1261,10 +1262,12 @@ class TestRequestScheduleAvailability:
 
         slot_availability = schemas.AvailabilitySlotAttendee(
             slot=schemas.SlotBase(start=start_datetime, duration=30),
-            attendee=schemas.AttendeeBase(email='bookee@example.org', name='Hans', timezone='Europe/Berlin'),
+            attendee=schemas.AttendeeBase(
+                email='bookee@example.org', name='Hans', timezone='Europe/Berlin', language='it'
+            ),
         ).model_dump(mode='json')
 
-        with patch('fastapi.BackgroundTasks.add_task'):
+        with patch('fastapi.BackgroundTasks.add_task') as tasks:
             # Bookee's browser sends Accept-Language: de (German)
             response = with_client.put(
                 '/schedule/public/availability/request',
@@ -1284,10 +1287,13 @@ class TestRequestScheduleAvailability:
                 assert slot.appointment_id
 
                 appointment = repo.appointment.get(db, slot.appointment_id)
-                # The title must be in the owner's language (English), not the
-                # bookee's language (German), regardless of Accept-Language header.
+                assert slot.attendee.language == 'de'
                 assert 'Appointment' in appointment.title
                 assert 'Termin' not in appointment.title
+
+            queued_languages = {call.args[0]: call.kwargs['lang'] for call in tasks.call_args_list}
+            assert queued_languages[email_tasks.send_new_booking_email] == 'en'
+            assert queued_languages[email_tasks.send_invite_email] == 'de'
 
     def test_hold_prefix_uses_owner_language_not_bookee(
         self,

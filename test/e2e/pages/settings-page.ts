@@ -8,7 +8,6 @@ import {
   TIMEOUT_5_SECONDS,
   TIMEOUT_10_SECONDS,
   TIMEOUT_30_SECONDS,
-  APPT_LANGUAGE_SETTING_EN,
   APPT_START_OF_WEEK_MON,
 } from '../const/constants';
 
@@ -20,11 +19,6 @@ export class SettingsPage {
   readonly connectedAppsBtn: Locator;
   readonly preferencesBtn: Locator;
   readonly themeSelect: Locator;
-  readonly languageSelect: Locator;
-  readonly settingsHeaderEN: Locator;
-  readonly settingsHeaderDE: Locator;
-  readonly preferencesHeaderEN: Locator;
-  readonly preferencesHeaderDE: Locator;
   readonly defaultTimeZoneSelect: Locator;
   readonly startOfWeekMondayBtn: Locator;
   readonly startOfWeekSundayBtn: Locator;
@@ -52,8 +46,6 @@ export class SettingsPage {
   readonly unsavedChangesNotice: Locator;
   readonly saveBtnEN: Locator;
   readonly savedSuccessfullyTextEN: Locator;
-  readonly savedSuccessfullyTextDE: Locator;
-  readonly saveBtnDE: Locator;
   readonly revertBtn: Locator;
   readonly googleSignInHdr: Locator;
 
@@ -62,12 +54,8 @@ export class SettingsPage {
     this.testPlatform = testPlatform;
 
     // main settings view
-    this.settingsHeaderEN = this.page.getByRole('main').getByText('Settings', { exact: true });
-    this.settingsHeaderDE = this.page.getByRole('heading', { name: 'Einstellungen' }).first();
     this.saveBtnEN = this.page.getByRole('button', { name: 'Save' }).nth(1); // save button at bottom, not in notice bar
     this.savedSuccessfullyTextEN = this.page.getByText('Settings saved successfully', { exact: true });
-    this.savedSuccessfullyTextDE = this.page.getByText('Einstellungen erfolgreich gespeichert', { exact: true });
-    this.saveBtnDE = this.page.getByRole('button', { name: 'Speichern' }).nth(1);
     this.revertBtn = this.page.getByRole('button', { name: 'Revert changes' });
 
     // account settings section
@@ -85,9 +73,6 @@ export class SettingsPage {
     // preferences section
     this.preferencesBtn = this.page.getByTestId('settings-preferences-settings-btn');
     this.themeSelect = this.page.getByTestId('settings-preferences-theme-select');
-    this.languageSelect = this.page.getByTestId('settings-preferences-language-select');
-    this.preferencesHeaderEN = this.page.getByRole('heading', { name: 'Preferences' })
-    this.preferencesHeaderDE = this.page.locator('#preferences').getByRole('heading', { name: 'Einstellungen' });
     this.defaultTimeZoneSelect = this.page.getByTestId('settings-preferences-default-time-zone-select');
     this.startOfWeekMondayBtn = this.page.getByRole('button', { name: 'Mon', exact: true });
     this.startOfWeekSundayBtn = this.page.getByRole('button', { name: 'Sun', exact: true });
@@ -170,30 +155,6 @@ export class SettingsPage {
     await this.scrollIntoView(this.connectedAppsBtn);
     await this.connectedAppsBtn.click();
     await this.page.waitForTimeout(TIMEOUT_1_SECOND);
-  }
-
-  /**
-   * Change the language setting
-   */
-  async changeLanguageSetting(currentLanguage: string, newLanguage: string) {
-    await this.scrollIntoView(this.languageSelect);
-    await this.page.waitForTimeout(TIMEOUT_1_SECOND);
-    await this.languageSelect.selectOption(newLanguage, { timeout: TIMEOUT_30_SECONDS });
-    await this.page.waitForTimeout(TIMEOUT_1_SECOND);
-    if (currentLanguage == APPT_LANGUAGE_SETTING_EN) {
-      await this.scrollIntoView(this.saveBtnEN);
-      await this.saveBtnEN.click();
-      await this.page.waitForTimeout(TIMEOUT_1_SECOND);
-      // Saving and applying a language change can be slow on BrowserStack,
-      // especially when iOS re-renders the localized confirmation banner.
-      await expect(this.savedSuccessfullyTextDE).toBeVisible({ timeout: TIMEOUT_30_SECONDS });
-    } else {
-      await this.scrollIntoView(this.saveBtnDE);
-      await this.saveBtnDE.click();
-      await this.page.waitForTimeout(TIMEOUT_1_SECOND);
-      await expect(this.savedSuccessfullyTextEN).toBeVisible({ timeout: TIMEOUT_30_SECONDS });
-    }
-    await this.page.waitForTimeout(TIMEOUT_5_SECONDS);
   }
 
   /**

@@ -6,26 +6,11 @@ import { BubbleSelect, SelectInput } from '@thunderbirdops/services-ui';
 import { useSettingsStore } from '@/stores/settings-store';
 import { storeToRefs } from 'pinia';
 
-const { t, locale, availableLocales } = useI18n();
+const { t, locale } = useI18n();
 const dj = inject(dayjsKey);
 
 const settingsStore = useSettingsStore();
 const { currentState } = storeToRefs(settingsStore);
-
-// Language / Locale
-const localeOptions = computed(() =>
-  availableLocales.map((l) => ({
-    label: `${l.toUpperCase()} — ${t(`locales.${l}`)}`,
-    value: l,
-  }))
-);
-
-const language = computed({
-  get: () => currentState.value.language,
-  set: (value) => {
-    settingsStore.$patch({ currentState: { language: value } });
-  },
-});
 
 // Default Time Zone
 // @ts-expect-error ignore type err
@@ -85,15 +70,6 @@ export default {
   </header>
 
   <div class="form-field-container">
-    <select-input
-      name="language"
-      :options="localeOptions"
-      v-model="language"
-      data-testid="settings-preferences-language-select"
-    >
-      {{ t('label.language') }}
-    </select-input>
-
     <select-input
       name="default-time-zone"
       :options="timezoneOptions"

@@ -6,9 +6,12 @@ from unittest.mock import patch
 import pytest
 from freezegun import freeze_time
 from unittest import mock
+from fastapi import Request
 from fastapi.params import Depends as DependsClass
+from starlette_context import request_cycle_context
 
 
+from appointment.controller.apis.oidc_client import OIDCClient
 from appointment.controller.auth import signed_url_by_subscriber
 from appointment.database import repo
 from appointment.database.models import ExternalConnectionType
@@ -25,9 +28,106 @@ from appointment.exceptions.validation import (
     InvalidLinkException,
 )
 from appointment.routes.auth import create_access_token
+from appointment.l10n import l10n
+from appointment.middleware.l10n import L10n
 
 
 class TestAuthDependency:
+    def test_oidc_locale_overrides_browser_and_clearing_it_restores_browser(
+        self, with_db, make_pro_subscriber, make_external_connections, monkeypatch, with_test_locales
+    ):
+        monkeypatch.setenv('AUTH_SCHEME', 'oidc')
+        subscriber = make_pro_subscriber()
+        make_external_connections(subscriber_id=subscriber.id, type_id='locale-user', type=ExternalConnectionType.oidc)
+
+        cache = {}
+        redis = mock.Mock()
+        redis.get.side_effect = cache.get
+        redis.set.side_effect = lambda key, value, ex: cache.update({key: value})
+
+        def load(token, accept_language=None):
+            headers = [(b'accept-language', accept_language.encode())] if accept_language else []
+            request = Request({'type': 'http', 'headers': headers})
+            browser_fluent = L10n().get_fluent_with_header(accept_language or 'en')
+            with with_db() as db, request_cycle_context({'l10n': browser_fluent}):
+                effective_language = get_subscriber(request, token, db, redis).language
+                return effective_language, request.state.preferred_locale, l10n('locale')
+
+        with patch.object(OIDCClient, 'introspect_token') as introspect:
+            introspect.return_value = {'sub': 'locale-user', 'locale': 'de-DE'}
+            assert load('first-token', 'en-US') == ('de', 'de', 'de')
+            assert load('first-token', 'ja') == ('de', 'de', 'de')
+            introspect.assert_called_once_with('first-token')
+
+            with with_db() as db:
+                assert repo.subscriber.get(db, subscriber.id).language == 'de'
+
+            introspect.return_value = {
+                'sub': 'locale-user',
+                'exp': (datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=5)).timestamp(),
+            }
+            assert load('unavailable-profile-token', 'fr-FR') == ('de', None, 'fr')
+            assert redis.set.call_args.kwargs['ex'] == 30
+
+            introspect.return_value = {'sub': 'locale-user', 'locale': None}
+            assert load('renewed-token', 'fr-FR, en;q=0.5') == ('fr', None, 'fr')
+            assert load('renewed-token', 'it-IT') == ('it', None, 'it')
+            assert load('renewed-token') == ('it', None, 'en')
+
+            introspect.return_value = {'sub': 'locale-user', 'locale': 'xx'}
+            assert load('unsupported-token', 'xx;q=1, ja;q=0.5') == ('ja', None, 'ja')
+            assert load('unsupported-token', 'xx') == ('en', None, 'en')
+
+    def test_non_oidc_uses_browser_instead_of_legacy_preference(
+        self, with_db, make_pro_subscriber, monkeypatch, with_test_locales
+    ):
+        monkeypatch.setenv('AUTH_SCHEME', 'password')
+        subscriber = make_pro_subscriber()
+        token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
+        with with_db() as db:
+            saved = repo.subscriber.get(db, subscriber.id)
+            saved.language = 'de'
+            db.commit()
+
+        request = Request({'type': 'http', 'headers': [(b'accept-language', b'it-IT')]})
+        with with_db() as db:
+            assert get_subscriber(request, token, db, None).language == 'it'
+            assert request.state.preferred_locale is None
+
+    @pytest.mark.parametrize(
+        ('introspection_claim', 'profile_code', 'profile_data', 'expected'),
+        [
+            ({'locale': 'fr'}, 200, {'sub': 'owner', 'locale': 'de'}, {'locale': 'fr'}),
+            ({'locale': None}, 200, {'sub': 'owner', 'locale': 'de'}, {'locale': None}),
+            ({}, 200, {'sub': 'owner', 'locale': 'ja'}, {'locale': 'ja'}),
+            ({}, 200, {'sub': 'owner'}, {'locale': None}),
+            ({}, 200, {'sub': 'someone-else', 'locale': 'ja'}, {}),
+            ({}, 503, {'sub': 'owner', 'locale': 'ja'}, {}),
+        ],
+    )
+    def test_oidc_client_uses_verified_profile_when_introspection_omits_locale(
+        self, monkeypatch, introspection_claim, profile_code, profile_data, expected
+    ):
+        realm = 'https://auth.example/realms/tbpro/protocol/openid-connect'
+        monkeypatch.setenv('OIDC_TOKEN_INTROSPECTION_URL', f'{realm}/token/introspect')
+
+        client = OIDCClient()
+        monkeypatch.setattr(
+            client.client,
+            'introspect_token',
+            mock.Mock(return_value=mock.Mock(json=lambda: {'active': True, 'sub': 'owner', **introspection_claim})),
+        )
+        profile = mock.Mock(status_code=profile_code, json=lambda: profile_data)
+        with patch('appointment.controller.apis.oidc_client.get', return_value=profile) as get_profile:
+            assert client.introspect_token('access-token') == {'active': True, 'sub': 'owner', **expected}
+
+        if 'locale' in introspection_claim:
+            get_profile.assert_not_called()
+        else:
+            get_profile.assert_called_once_with(
+                f'{realm}/userinfo', headers={'Authorization': 'Bearer access-token'}, timeout=3, allow_redirects=False
+            )
+
     def test_get_user_from_oidc_token_introspection(
         self, with_db, make_pro_subscriber, make_external_connections, monkeypatch
     ):
@@ -53,6 +153,7 @@ class TestAuthDependency:
                 'sub': oidc_id,
                 'username': subscriber.username,
                 'email': subscriber.email,
+                'locale': None,
                 'exp': (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)).timestamp(),
             }
 
@@ -78,12 +179,12 @@ class TestAuthDependency:
             introspect_token_mock.reset_mock()
 
             # Adjust the max ttl to 1 day
-            os.environ['REDIS_OIDC_TOKEN_INTROSPECT_EXPIRE_SECONDS'] = '86400'
+            monkeypatch.setenv('REDIS_OIDC_TOKEN_INTROSPECT_EXPIRE_SECONDS', '86400')
 
             def redis_mock_set_new(key, ex, **kwargs):
                 # Since the token expires in less time than the max cache it should be about an hour instead of the day
                 # Exact value may differ due to execution time...
-                assert str(ex) < os.getenv('REDIS_OIDC_TOKEN_INTROSPECT_EXPIRE_SECONDS')
+                assert ex < int(os.environ['REDIS_OIDC_TOKEN_INTROSPECT_EXPIRE_SECONDS'])
 
             monkeypatch.setattr(redis_mock, 'set', redis_mock_set_new)
 
@@ -150,7 +251,7 @@ class TestAuthDependency:
         subscriber = make_pro_subscriber()
         access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
         # Create a dummy request, not needed for this test
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         with with_db() as db:
             retrieved_subscriber = get_subscriber(request, access_token, db)
@@ -161,12 +262,24 @@ class TestAuthDependency:
     def test_get_subscriber_with_invalid_token(self, with_db, with_l10n, make_pro_subscriber):
         subscriber = make_pro_subscriber()
         # Create a dummy request, not needed for this test
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         with with_db() as db:
             with pytest.raises(InvalidTokenException):
                 # Use a nonsense value, like the subscriber id!
                 get_subscriber(request, subscriber.id, db)
+
+    @pytest.mark.parametrize('auth_scheme', ['oidc', 'password'])
+    def test_get_subscriber_rejects_a_valid_token_for_an_unknown_subscriber(self, with_db, monkeypatch, auth_scheme):
+        monkeypatch.setenv('AUTH_SCHEME', auth_scheme)
+        token = create_access_token(data={'sub': 'uid-123456'})
+        request = Request({'type': 'http', 'headers': []})
+        with (
+            patch.object(OIDCClient, 'introspect_token', return_value={'sub': 'no-associated-account'}),
+            with_db() as db,
+            pytest.raises(InvalidTokenException),
+        ):
+            get_subscriber(request, token, db, None)
 
     def test_get_subscriber_handles_depends_object_for_redis(
         self, with_db, with_l10n, make_pro_subscriber, make_external_connections, monkeypatch
@@ -183,7 +296,7 @@ class TestAuthDependency:
 
             make_external_connections(subscriber_id=subscriber.id, type_id=oidc_id, type=ExternalConnectionType.oidc)
 
-            request = mock.MagicMock()
+            request = mock.MagicMock(headers={})
 
             with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as introspect_mock:
                 introspect_mock.return_value = {
@@ -208,7 +321,7 @@ class TestAuthDependency:
         subscriber = make_pro_subscriber()
         access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
         # Create a dummy request, not needed for this test
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         os.environ['APP_ADMIN_ALLOW_LIST'] = subscriber.email
 
@@ -222,7 +335,7 @@ class TestAuthDependency:
         subscriber = make_pro_subscriber()
         access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
         # Create a dummy request, not needed for this test
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         os.environ['APP_ADMIN_ALLOW_LIST'] = ''
 
@@ -234,7 +347,7 @@ class TestAuthDependency:
         subscriber = make_pro_subscriber(email='cool-beans@example.org')
         access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
         # Create a dummy request, not needed for this test
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         os.environ['APP_ADMIN_ALLOW_LIST'] = '@notexample.org'
 
@@ -245,7 +358,7 @@ class TestAuthDependency:
     def test_get_admin_subscriber_rejects_domain_suffix_spoofing(self, with_db, with_l10n, make_pro_subscriber):
         subscriber = make_pro_subscriber(email='attacker@evilexample.org')
         access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         os.environ['APP_ADMIN_ALLOW_LIST'] = 'example.org'
 
@@ -256,7 +369,7 @@ class TestAuthDependency:
     def test_get_admin_subscriber_rejects_local_part_prefix_spoofing(self, with_db, with_l10n, make_pro_subscriber):
         subscriber = make_pro_subscriber(email='evilceo@thundermail.com')
         access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'})
-        request = mock.MagicMock()
+        request = mock.MagicMock(headers={})
 
         os.environ['APP_ADMIN_ALLOW_LIST'] = 'ceo@thundermail.com'
 

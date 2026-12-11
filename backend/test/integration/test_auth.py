@@ -4,7 +4,8 @@ import pytest
 from uuid import uuid4
 from unittest.mock import patch
 
-from appointment.dependencies.auth import get_accounts_client
+from appointment.dependencies.auth import get_accounts_client, get_subscriber
+from appointment.dependencies.database import get_redis
 from defines import auth_headers, TEST_USER_ID
 from appointment.database import repo, models
 
@@ -828,6 +829,54 @@ class TestOIDCToken:
                 assert oidc_connection is not None
                 assert len(oidc_connection) == 1
                 assert oidc_connection[0].type_id == oidc_id
+
+    def test_oidc_login_caches_verified_locale_and_profile_update_cannot_override_it(
+        self, with_db, with_client, faker, monkeypatch, with_test_locales
+    ):
+        monkeypatch.setenv('AUTH_SCHEME', 'oidc')
+        email = faker.email()
+        claims = {'sub': 'oidc-locale', 'email': email, 'name': 'Locale test', 'locale': 'ja-JP'}
+        with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token', return_value=claims):
+            response = with_client.post(
+                '/oidc/token',
+                headers={'accept-language': 'fr-FR'},
+                json={'access_token': 'test-token', 'timezone': 'UTC'},
+            )
+            assert response.status_code == 200, response.text
+            with with_db() as db:
+                subscriber = repo.subscriber.get_by_email(db, email)
+                assert subscriber.language == 'ja'
+                username = subscriber.username
+
+            # Use the real auth dependency for the ordinary profile endpoint.
+            monkeypatch.delitem(with_client.app.dependency_overrides, get_subscriber)
+            monkeypatch.setitem(with_client.app.dependency_overrides, get_redis, lambda: None)
+            headers = {'authorization': 'Bearer test-token', 'accept-language': 'fr-FR'}
+            updated = with_client.put('/me', headers=headers, json={'username': username, 'language': 'de'})
+            assert updated.status_code == 200, updated.text
+            assert updated.json()['language'] == 'ja'
+            assert updated.json()['preferred_locale'] == 'ja'
+            assert with_client.get('/me', headers=headers).json()['preferred_locale'] == 'ja'
+
+            decision = {'slot_id': 1, 'slot_token': 'wrong', 'owner_url': 'https://example.org/user/missing'}
+            confirmation = with_client.put('/schedule/public/availability/booking', headers=headers, json=decision)
+            assert confirmation.status_code == 400, confirmation.text
+            assert confirmation.json()['detail']['id'] == 'INVALID_LINK'
+            assert confirmation.json()['detail']['message'] == 'Japanese invalid link message'
+            with with_db() as db:
+                assert repo.subscriber.get_by_email(db, email).language == 'ja'
+
+            claims['locale'] = None
+            confirmation = with_client.put('/schedule/public/availability/booking', headers=headers, json=decision)
+            assert confirmation.status_code == 400, confirmation.text
+            assert confirmation.json()['detail']['message'] == 'French invalid link message'
+
+            cleared = with_client.get('/me', headers=headers)
+            assert cleared.status_code == 200, cleared.text
+            assert cleared.json()['language'] == 'fr'
+            assert cleared.json()['preferred_locale'] is None
+            with with_db() as db:
+                assert repo.subscriber.get_by_email(db, email).language == 'fr'
 
     def test_oidc_token_strips_domain_from_username(self, with_db, with_client, faker):
         """Ensure usernames derived from emails drop the domain portion"""

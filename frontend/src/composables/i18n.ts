@@ -1,16 +1,21 @@
 // init localization
 import { createI18n } from 'vue-i18n';
 
-// language source files
-import de from '@/locales/de.json';
 import en from '@/locales/en.json';
+import type { UserConfig } from '@/models';
 
-const messages = {
-  de, // German
-  en, // English
+const imported = import.meta.glob<Record<string, typeof en>>('../locales/generated.json', {
+  eager: true,
+  import: 'default',
+});
+const messages = { ...imported['../locales/generated.json'], en };
+
+/** Only profiles obtained from Keycloak can supply a stored language preference. */
+export const profileLocale = (settings?: UserConfig): string | null => {
+  return settings?.localeSource === 'keycloak' ? settings.language ?? null : null;
 };
 
-/** Use a shipped catalog for a saved preference or the browser's first supported language. */
+/** Use a shipped catalog for a profile preference or the browser's first supported language. */
 export const resolveLocale = (preferred?: string | null): string => {
   const supported = Object.keys(messages);
   for (const candidate of [preferred, ...(navigator.languages ?? []), navigator.language]) {

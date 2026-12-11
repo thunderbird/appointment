@@ -1,5 +1,8 @@
+import os
+
 import pytest
 
+from appointment.defines import SUPPORTED_LOCALES
 from appointment.middleware.l10n import L10n, get_fluent, resolve_locale
 
 
@@ -32,3 +35,10 @@ def test_catalog_lookup_preserves_the_preference_list():
     assert translate('locale') == resolve_locale(locales[0]) == 'en'
     assert resolve_locale('unsupported', 'EN_us') == 'en'
     assert resolve_locale('de-@') == 'en'
+
+
+def test_installed_catalogs_resolve_their_locale():
+    if os.getenv('APPOINTMENT_REQUIRE_TRANSLATIONS') == 'true':
+        assert set(SUPPORTED_LOCALES) == {'en', 'de', 'fr', 'it', 'ja'}
+    for language in SUPPORTED_LOCALES:
+        assert get_fluent([language])('locale') == language

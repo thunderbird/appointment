@@ -9,11 +9,13 @@ from fastapi.params import Depends as DependsClass
 import jwt
 
 from sqlalchemy.orm import Session
+from starlette_context import context
 
 from ..controller.apis.accounts_client import AccountsClient
 from ..controller.apis.oidc_client import OIDCClient
 from ..database import repo, models
 from ..defines import AuthScheme, REDIS_OIDC_TOKEN_KEY
+from ..middleware.l10n import L10n, get_fluent, match_locale
 from ..dependencies.database import get_db, get_redis
 from ..exceptions import validation
 from ..exceptions.validation import InvalidTokenException, InvalidPermissionLevelException
@@ -40,7 +42,30 @@ async def get_bearer_token(request: Request) -> str | None:
     return param
 
 
-def get_user_from_oidc_token_introspection(db, token: str, redis_instance):
+def sync_subscriber_locale(
+    db: Session,
+    subscriber: models.Subscriber,
+    request: Request,
+    preferred: str | None,
+    *,
+    preference_known: bool = True,
+):
+    """Cache a known language for jobs and expose the verified preference for this request."""
+    preferred_locale = match_locale(preferred)
+    request.state.preferred_locale = preferred_locale
+    if preferred_locale and context.exists():
+        context['l10n'] = get_fluent([preferred_locale])
+
+    language = preferred_locale
+    accept_language = request.headers.get('accept-language')
+    if not language and preference_known and accept_language:
+        language = L10n().parse_accept_language(accept_language)[0]
+    if language and subscriber.language != language:
+        subscriber.language = language
+        db.commit()
+
+
+def get_user_from_oidc_token_introspection(db, token: str, redis_instance, request: Request | None = None):
     # Do we have the data cached?
     encrypted_token = encrypt(token)
     token_data = None
@@ -77,6 +102,10 @@ def get_user_from_oidc_token_introspection(db, token: str, redis_instance):
         expiry = max(expiry, 1)
         expiry = min(int(os.getenv('REDIS_OIDC_TOKEN_INTROSPECT_EXPIRE_SECONDS', 300)), expiry)
 
+        # Retry an unavailable locale sooner than a verified claim.
+        if 'locale' not in token_data:
+            expiry = min(expiry, 30)
+
         # Cache the token data for 300 seconds or the defined env var
         redis_instance.set(
             f'{REDIS_OIDC_TOKEN_KEY}:{encrypted_token}',
@@ -84,6 +113,10 @@ def get_user_from_oidc_token_introspection(db, token: str, redis_instance):
             ex=int(expiry),
         )
 
+    if request is not None:
+        sync_subscriber_locale(
+            db, subscriber, request, token_data.get('locale'), preference_known='locale' in token_data
+        )
     return subscriber
 
 
@@ -152,12 +185,10 @@ def get_subscriber(
         redis_instance = None
 
     if AuthScheme.is_oidc():
-        user = get_user_from_oidc_token_introspection(db, token, redis_instance)
+        user = get_user_from_oidc_token_introspection(db, token, redis_instance, request)
     else:
         user = get_user_from_token(db, token, require_jti)
-
-    if user is None:
-        raise InvalidTokenException()
+        sync_subscriber_locale(db, user, request, None)
 
     # Associate user id with users
     if os.getenv('SENTRY_DSN'):

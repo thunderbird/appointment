@@ -67,12 +67,20 @@ Check out the project's respective readmes:
 - [Frontend Readme](frontend/README.md)
 - [E2E Tests Readme](test/e2e/README.md)
 
-### Localization
-
-This project uses [Fluent](https://projectfluent.org/) for localization. Files are located in their respective `l10n/<locale>/*.ftl`.
-
 ### Deployment
 
 When changes are merged to main, a new [release](https://github.com/thunderbird/appointment/releases/) is cut, and the changes are deployed to [Appointment Staging](https://appointment-stage.tb.pro/).
 
 After you've checked staging and it's ready to push to production, edit the release entry, and press the 'Publish release' button.
+
+## Localization
+
+Authenticated OIDC users inherit a supported language from their Thunderbird Accounts profile. Appointment picks a supported browser language when no supported preference is available and uses English when the browser offers none. The protected approval and denial page uses the signed-in owner's language, including API validation messages. The public booking and cancellation pages use the visitor's browser language. General help uses the signed-in account language when available and the browser language for anonymous visitors. Background notifications use the owner's last known language or the attendee's language captured when they booked.
+
+English source messages live in `frontend/src/locales/en.json` and `backend/src/appointment/l10n/en/`. Translations are maintained in [thundermail-l10n](https://github.com/thunderbird/thundermail-l10n). Each CI run prepares its `main` catalogs once, records the revision in the run summary, and uses those files for the frontend and backend. A local checkout starts with English. To test another language locally, run the following from the repository root with the backend dependencies installed.
+
+```sh
+python scripts/prepare-locales.py ../thundermail-l10n
+```
+
+Restart the backend and the frontend development server after importing catalogs.
