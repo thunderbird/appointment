@@ -73,6 +73,23 @@ class Mailer:
         self.method = method
         self.lang = lang
 
+    def _set_booking_time(self, date: datetime.datetime, duration: int):
+        """Format the booking date and time for the email recipient."""
+        self.date = date
+        self.duration = duration
+        self.time_format = l10n('time-format', lang=self.lang)
+        if self.time_format == 'time-format':
+            self.time_format = '%I:%M %p'
+
+        end = date + datetime.timedelta(minutes=duration)
+        self.time_range = l10n(
+            'mail-time-range',
+            {'start': date.strftime(self.time_format), 'end': end.strftime(self.time_format)},
+            lang=self.lang,
+        )
+        self.timezone = f'({date.strftime("%Z")})' if date.tzinfo else ''
+        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+
     def html(self):
         """provide email body as html per default"""
         return self.body_html
@@ -185,31 +202,12 @@ class BaseBookingMail(Mailer):
         """
         self.name = name
         self.email = email
-        self.date = date
-        self.duration = duration
         self.meeting_link_url = kwargs.pop('meeting_link_url', None)
 
         # Pass to super now!
         super().__init__(*args, **kwargs)
 
-        # Localize time format
-        self.time_format = l10n('time-format', lang=self.lang)
-
-        # If value is key then there's no localization available, set a default.
-        if self.time_format == 'time-format':
-            self.time_format = '%I:%M %p'
-
-        date_end = self.date + datetime.timedelta(minutes=self.duration)
-
-        self.time_range = l10n(
-            'mail-time-range',
-            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
-            lang=self.lang,
-        )
-        self.timezone = ''
-        if self.date.tzinfo:
-            self.timezone += f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self._set_booking_time(date, duration)
 
     def _attachments(self):
         """We need these little icons for the message body"""
@@ -411,28 +409,12 @@ class CancelMail(Mailer):
         self.owner_email = owner_email
         self.attendee_email = attendee_email
         self.schedule_name = schedule_name
-        self.date = date
-        self.duration = duration
         # Wording differs if the bookee cancelled the booking themselves
         self.cancelled_by_attendee = kwargs.pop('cancelled_by_attendee', False)
         default_kwargs = {'subject': l10n('cancel-mail-subject', lang=kwargs.get('lang'))}
         super(CancelMail, self).__init__(*args, **default_kwargs, **kwargs)
 
-        # Localize date and time
-        self.time_format = l10n('time-format', lang=self.lang)
-        if self.time_format == 'time-format':
-            self.time_format = '%I:%M %p'
-
-        date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = l10n(
-            'mail-time-range',
-            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
-            lang=self.lang,
-        )
-        self.timezone = ''
-        if self.date.tzinfo:
-            self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self._set_booking_time(date, duration)
 
     def _attachments(self):
         """Icons for the message body"""
@@ -498,27 +480,11 @@ class RejectionMail(Mailer):
         self.owner_email = owner_email
         self.attendee_email = attendee_email
         self.schedule_name = schedule_name
-        self.date = date
-        self.duration = duration
         default_kwargs = {'subject': l10n('reject-mail-subject', lang=kwargs.get('lang'))}
         super(RejectionMail, self).__init__(*args, **default_kwargs, **kwargs)
         self.method = 'CANCEL'
 
-        # Localize date and time
-        self.time_format = l10n('time-format', lang=self.lang)
-        if self.time_format == 'time-format':
-            self.time_format = '%I:%M %p'
-
-        date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = l10n(
-            'mail-time-range',
-            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
-            lang=self.lang,
-        )
-        self.timezone = ''
-        if self.date.tzinfo:
-            self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self._set_booking_time(date, duration)
 
     def _attachments(self):
         """Icons for the message body"""
@@ -577,27 +543,11 @@ class PendingRequestMail(Mailer):
         self.owner_email = owner_email
         self.attendee_email = attendee_email
         self.schedule_name = schedule_name
-        self.date = date
-        self.duration = duration
         self.cancel_url = kwargs.pop('cancel_url', None)
         default_kwargs = {'subject': l10n('pending-mail-subject', lang=kwargs.get('lang'))}
         super(PendingRequestMail, self).__init__(*args, **default_kwargs, **kwargs)
 
-        # Localize date and time
-        self.time_format = l10n('time-format', lang=self.lang)
-        if self.time_format == 'time-format':
-            self.time_format = '%I:%M %p'
-
-        date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = l10n(
-            'mail-time-range',
-            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
-            lang=self.lang,
-        )
-        self.timezone = ''
-        if self.date.tzinfo:
-            self.timezone = f'({date.strftime("%Z")})'
-        self.day = format_date(date, format='full', locale=self.lang or FALLBACK_LOCALE)
+        self._set_booking_time(date, duration)
 
     def _attachments(self):
         """Icons for the message body"""
