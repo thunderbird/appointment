@@ -201,7 +201,11 @@ class BaseBookingMail(Mailer):
 
         date_end = self.date + datetime.timedelta(minutes=self.duration)
 
-        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
+        self.time_range = l10n(
+            'mail-time-range',
+            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
+            lang=self.lang,
+        )
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone += f'({date.strftime("%Z")})'
@@ -369,6 +373,7 @@ class ConfirmationMail(BaseBookingMail):
                 'email': self.email,
                 'day': self.day,
                 'duration': self.duration,
+                'schedule_name': self.schedule_name,
                 'time_range': self.time_range,
                 'timezone': self.timezone,
                 'confirm_url': self.confirmUrl,
@@ -419,7 +424,11 @@ class CancelMail(Mailer):
             self.time_format = '%I:%M %p'
 
         date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
+        self.time_range = l10n(
+            'mail-time-range',
+            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
+            lang=self.lang,
+        )
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone = f'({date.strftime("%Z")})'
@@ -501,7 +510,11 @@ class RejectionMail(Mailer):
             self.time_format = '%I:%M %p'
 
         date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
+        self.time_range = l10n(
+            'mail-time-range',
+            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
+            lang=self.lang,
+        )
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone = f'({date.strftime("%Z")})'
@@ -576,7 +589,11 @@ class PendingRequestMail(Mailer):
             self.time_format = '%I:%M %p'
 
         date_end = self.date + datetime.timedelta(minutes=self.duration)
-        self.time_range = ' - '.join([date.strftime(self.time_format), date_end.strftime(self.time_format)])
+        self.time_range = l10n(
+            'mail-time-range',
+            {'start': date.strftime(self.time_format), 'end': date_end.strftime(self.time_format)},
+            lang=self.lang,
+        )
         self.timezone = ''
         if self.date.tzinfo:
             self.timezone = f'({date.strftime("%Z")})'

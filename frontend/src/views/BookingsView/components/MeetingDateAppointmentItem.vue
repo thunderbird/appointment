@@ -32,8 +32,12 @@ const emit = defineEmits(['select-appointment']);
     </div>
 
     <div class="time-range">
-      <span>{{ dj(appointmentItem.startTime).format('LT') }}</span> -
-      <span>{{ dj(appointmentItem.startTime).add(appointmentItem.duration, 'minutes').format('LT') }}</span>
+      {{
+        t('dateTime.timeRange', {
+          start: dj(appointmentItem.startTime).format('LT'),
+          end: dj(appointmentItem.startTime).add(appointmentItem.duration, 'minutes').format('LT'),
+        })
+      }}
     </div>
 
     <div class="badge-column">

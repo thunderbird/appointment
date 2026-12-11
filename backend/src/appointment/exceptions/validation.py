@@ -207,8 +207,7 @@ class SlotNotFoundException(APIException):
     id_code = 'SLOT_NOT_FOUND'
     status_code = 404
 
-    def get_msg(self):
-        return l10n('slot-not-found')
+    message_key = 'slot-not-found'
 
 
 class SlotAlreadyTakenException(APIException):
@@ -219,16 +218,6 @@ class SlotAlreadyTakenException(APIException):
 
     def get_msg(self):
         return l10n('slot-already-taken')
-
-
-class SlotNotAuthorizedException(APIException):
-    """Raise when a slot is owned by someone else during route validation"""
-
-    id_code = 'SLOT_NOT_AUTH'
-    status_code = 403
-
-    def get_msg(self):
-        return l10n('slot-not-auth')
 
 
 class ZoomNotConnectedException(APIException):
@@ -263,26 +252,6 @@ class EventCouldNotBeDeleted(APIException):
 
     def get_msg(self):
         return l10n('event-could-not-be-deleted')
-
-
-class CreateSubscriberFailedException(APIException):
-    """Raise when a subscriber failed to be created"""
-
-    id_code = 'CREATE_SUBSCRIBER_FAILED'
-    status_code = 400
-
-    def get_msg(self):
-        return l10n('failed-to-create-subscriber')
-
-
-class CreateSubscriberAlreadyExistsException(APIException):
-    """Raise when a subscriber failed to be created"""
-
-    id_code = 'CREATE_SUBSCRIBER_ALREADY_EXISTS'
-    status_code = 400
-
-    def get_msg(self):
-        return l10n('subscriber-already-exists')
 
 
 class SubscriberAlreadyDeletedException(APIException):

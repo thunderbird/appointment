@@ -74,17 +74,16 @@ const description = computed(() => {
   }
 });
 
-const date =
-  dj(props.selectedEvent.start).format('ddd') +
-  ', ' +
-  dj(props.selectedEvent.start).format('MMM D') +
-  ' from ' +
-  dj(props.selectedEvent.start).format(timeFormat()) +
-  ' – ' +
-  dj(props.selectedEvent.start).add(props.selectedEvent.duration, 'minutes').format(timeFormat()) +
-  ' (' +
-  dj.tz.guess() +
-  ')';
+const date = computed(() => {
+  const start = dj(props.selectedEvent.start);
+  return t('dateTime.bookingResult', {
+    day: start.format('ddd'),
+    date: start.format(t('dateTime.compactDate')),
+    start: start.format(timeFormat()),
+    end: start.add(props.selectedEvent.duration, 'minutes').format(timeFormat()),
+    timezone: dj.tz.guess(),
+  });
+});
 
 const downloadUrl = `${apiUrl}/apmt/serve/ics/${props.selectedEvent.slug}/${props.selectedEvent.id}`;
 
@@ -129,7 +128,7 @@ const cancelBooking = async () => {
     <p>{{ description }}</p>
     <div class="info">
       <div class="logo">
-        <img src="@/assets/svg/appointment_calendar_logo.svg" alt="Appointment Calendar Logo" />
+        <img src="@/assets/svg/appointment_calendar_logo.svg" :alt="t('label.appointmentCalendarLogo')" />
       </div>
       <div>
         {{ date }}
@@ -158,7 +157,7 @@ const cancelBooking = async () => {
     @dismiss-error="cancelError = ''"
   />
   <div class="appointment-call-out">
-    <img src="@/assets/svg/appointment_logo.svg" alt="Appointment Logo" />
+    <img src="@/assets/svg/appointment_logo.svg" :alt="t('label.appointmentLogo')" />
     <span class="tagline" v-text="t('app.tagline')"></span>
     <span class="description" v-text="t('app.description')"></span>
     <primary-button @click="router.push({ name: 'home' })">

@@ -7,7 +7,6 @@ import typer
 from ..commands import (
     update_db,
     setup,
-    generate_documentation_pages,
     renew_google_channels,
     backfill_google_channels,
 )
@@ -35,11 +34,6 @@ def cron_lock(lock_name):
 @router.command('update-db')
 def update_database():
     update_db.run()
-
-
-@router.command('generate-docs')
-def generate_docs():
-    generate_documentation_pages.run()
 
 
 @router.command('setup')

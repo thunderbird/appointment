@@ -146,9 +146,9 @@ def accounts_callback(
         raise HTTPException(status_code=405)
 
     if 'tb_accounts_state' not in request.session or request.session['tb_accounts_state'] != state:
-        raise HTTPException(400, 'Invalid state.')
+        raise HTTPException(400, l10n('oauth-invalid-state'))
     if 'tb_accounts_user_email' not in request.session or request.session['tb_accounts_user_email'] == '':
-        raise HTTPException(400, 'Email could not be retrieved.')
+        raise HTTPException(400, l10n('oauth-email-unavailable'))
 
     # Decode the user session
     user_session_id = base64.b64decode(user_session_id).decode()

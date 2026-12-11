@@ -35,10 +35,13 @@ const downloadICSUrl = computed(
           <div class="time-details">
             <p class="date">{{ dj(s.start).format('LL') }}</p>
             <div class="time-range">
-              {{ dj(s.start).format(timeFormat()) }} -
-              {{ dj(s.start).add(s.duration, 'minutes').format(timeFormat()) }} ({{
-                dj.duration(s.duration, 'minutes').humanize()
-              }})
+              {{
+                t('dateTime.timeRangeDuration', {
+                  start: dj(s.start).format(timeFormat()),
+                  end: dj(s.start).add(s.duration, 'minutes').format(timeFormat()),
+                  duration: dj.duration(s.duration, 'minutes').humanize(),
+                })
+              }}
             </div>
           </div>
           <a class="download-ics-button" :href="downloadICSUrl" download="invite.ics">

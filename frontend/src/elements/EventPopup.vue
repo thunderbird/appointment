@@ -23,19 +23,16 @@ const { event } = toRefs(props);
 
 // format datetime of event
 const eventDateTime = computed(() => {
-  const dateTimeParts = [];
-  if (props.event) {
-    // calculate date for active event
-    const start = dj(props.event.time.start);
-    dateTimeParts.push(start.format('dddd L'));
-    if (!props.event.customData.all_day) {
-      // add time if it's not an all day event
-      const end = dj(props.event.time.end);
-      dateTimeParts.push(start.format(`, ${timeFormat()} - `));
-      dateTimeParts.push(end.format(timeFormat()));
-    }
-  }
-  return dateTimeParts.join('');
+  if (!props.event) return '';
+  const start = dj(props.event.time.start);
+  const date = start.format(t('dateTime.weekdayNumericDate'));
+  if (props.event.customData.all_day) return date;
+
+  return t('dateTime.event', {
+    date,
+    start: start.format(timeFormat()),
+    end: dj(props.event.time.end).format(timeFormat()),
+  });
 });
 </script>
 

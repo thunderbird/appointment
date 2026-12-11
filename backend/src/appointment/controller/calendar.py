@@ -1357,16 +1357,14 @@ class Tools:
         return None
 
     @staticmethod
-    def default_event_title(slot: schemas.Slot, owner: schemas.Subscriber, prefix='') -> str:
-        """Builds a default event title for scheduled bookings
-        The prefix can be used e.g. for "HOLD: " events
-        """
+    def default_event_title(slot: schemas.Slot, owner: schemas.Subscriber, *, hold: bool = False) -> str:
+        """Builds a default event title for scheduled bookings."""
         attendee_name = slot.attendee.name if slot.attendee.name is not None else slot.attendee.email
         owner_name = owner.name if owner.name is not None else owner.email
         owner_language = owner.language if owner.language is not None else FALLBACK_LOCALE
 
         return l10n(
-            'event-title-template',
-            {'prefix': prefix, 'name1': owner_name, 'name2': attendee_name},
+            'event-title-hold' if hold else 'event-title-template',
+            {'name1': owner_name, 'name2': attendee_name},
             lang=owner_language,
         )

@@ -127,7 +127,8 @@ const getSubscribers = async () => {
   subscribers.value = await staggerRetrieve(
     (payload: object) => call('subscriber/').post(payload).json(),
     250,
-    pageError
+    pageError,
+    t
   );
 };
 
@@ -213,7 +214,7 @@ onMounted(async () => {
           type="text"
           v-model="emailFilter"
           :disabled="loading"
-          placeholder="Search"
+          :placeholder="t('label.search')"
         />
       </template>
     </data-table>

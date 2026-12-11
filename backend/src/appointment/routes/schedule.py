@@ -44,7 +44,6 @@ from ..tasks.emails import (
     send_new_booking_email,
     send_booker_cancelled_email,
 )
-from ..l10n import l10n
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from fastapi import APIRouter, Depends, BackgroundTasks, Request
@@ -306,7 +305,7 @@ def read_schedule_availabilities(
     actual_slots = Tools.events_roll_up_difference(available_slots, existing_slots)
 
     if not actual_slots or len(actual_slots) == 0:
-        raise validation.SlotNotFoundException()
+        raise validation.SlotNotFoundException(message_key='no-available-slots')
 
     # Transform actual_slots (SlotBase) to SlotOut objects
     # To filter out sensitive fields like meeting_link_id / meeting_link_url
@@ -442,7 +441,6 @@ def request_schedule_availability_slot(
         attendee = repo.slot.add_attendee_to_slot(db, slot.id, s_a.attendee)
 
         # Create a pending appointment
-        owner_language = subscriber.language if subscriber.language is not None else FALLBACK_LOCALE
         use_google_invite = (
             calendar.provider == CalendarProvider.google and os.getenv('GOOGLE_INVITE_ENABLED') == 'True'
         )
@@ -450,8 +448,7 @@ def request_schedule_availability_slot(
         # Google invites skip the HOLD step — the event is created directly and
         # Google sends the invite to the subscriber for accept/decline.
         use_hold = schedule.booking_confirmation and not use_google_invite
-        prefix = f'{l10n("event-hold-prefix", lang=owner_language)} ' if use_hold else ''
-        title = Tools.default_event_title(slot, subscriber, prefix)
+        title = Tools.default_event_title(slot, subscriber, hold=use_hold)
         status = models.AppointmentStatus.opened if schedule.booking_confirmation else models.AppointmentStatus.closed
 
         appointment = repo.appointment.create(

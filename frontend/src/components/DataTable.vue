@@ -144,7 +144,7 @@ const onColumnFilter = (evt: Event, eventFilter: TableFilter, filters: TableFilt
       </div>
       <div v-for="filter in filters" :key="filter.name">
         <label class="filter-item">
-          {{ filter.name }} {{ t('label.filter') }}:
+          {{ t('label.filterByName', { name: filter.name }) }}
           <select @change="(evt) => onColumnFilter(evt, filter, filters)">
             <option :value="option.key" v-for="option in filter.options" :key="option.key">
               {{ option.name }}
@@ -170,7 +170,7 @@ const onColumnFilter = (evt: Event, eventFilter: TableFilter, filters: TableFilt
                 id="select-page-input"
                 type="checkbox"
               />
-              <label for="select-page-input"> Select Page </label>
+              <label for="select-page-input"> {{ t('label.selectPage') }} </label>
             </th>
             <th v-for="column in columns" :key="column.key">{{ column.name }}</th>
           </tr>

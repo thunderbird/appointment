@@ -120,7 +120,7 @@ class TestMailer:
             now,
             to=fake_email,
             duration=30,
-            schedule_name='test',
+            schedule_name='Team office hours',
             appointment_slug='test-slug',
             lang='en',
         )
@@ -129,6 +129,7 @@ class TestMailer:
 
         for idx, content in enumerate([mailer.text(), mailer.html()]):
             fault = 'text' if idx == 0 else 'html'
+            assert 'Team office hours' in content, fault
             assert confirm_url in content, fault
             assert deny_url in content, fault
             assert attendee.name in content, fault
@@ -139,8 +140,8 @@ class TestMailer:
         now = datetime.datetime.now()
         attendee = schemas.AttendeeBase(email=faker.email(), name=faker.name(), timezone='Europe/Berlin')
 
-        mailer = NewBookingMail(attendee.name, attendee.email, now, 30, 'test schedule', lang='en', to=fake_email)
-        assert mailer.html()
+        mailer = NewBookingMail(attendee.name, attendee.email, now, 1, 'test schedule', lang='en', to=fake_email)
+        assert '1 minute</span>' in mailer.html()
         assert mailer.text()
 
         for idx, content in enumerate([mailer.text(), mailer.html()]):
@@ -157,6 +158,7 @@ class TestMailer:
         )
         assert mailer.subject == f'{attendee.name} cancelled their booking'
         assert 'has cancelled their booking in test' in mailer.html()
+        assert '30 minutes</span>' in mailer.html()
         assert 'cancelled their booking for' in mailer.text()
 
         for idx, content in enumerate([mailer.text(), mailer.html()]):
