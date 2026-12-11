@@ -2,7 +2,7 @@ import { describe, it, test, expect, afterEach } from 'vitest';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
-import { assignEventLanes, splitEventIntoDaySegments, timeFormat } from '@/utils';
+import { assignEventLanes, getWeekDayBoundaries, splitEventIntoDaySegments, timeFormat } from '@/utils';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -115,6 +115,7 @@ describe('splitEventIntoDaySegments', () => {
     dayjs.tz('2026-11-20', tz), // Fri
     dayjs.tz('2026-11-21', tz), // Sat
   ];
+  const dayBoundaries = getWeekDayBoundaries(weekdays, dayjs, tz);
 
   it('keeps single-day event as a single segment', () => {
     const event = {
@@ -123,7 +124,7 @@ describe('splitEventIntoDaySegments', () => {
       end: '2026-11-17T11:30:00Z',
     };
 
-    const segments = splitEventIntoDaySegments(event, weekdays, dayjs, tz);
+    const segments = splitEventIntoDaySegments(event, dayBoundaries, dayjs, tz);
     expect(segments).toHaveLength(1);
     expect(segments[0].title).toBe('Meeting');
     expect(segments[0].start).toBe(dayjs.tz('2026-11-17T10:00:00Z', tz).format());
@@ -169,7 +170,7 @@ describe('splitEventIntoDaySegments', () => {
       expected: [['2026-11-17T10:00:00Z', '2026-11-17T10:00:00Z']],
     },
   ])('$description', ({ event, expected }) => {
-    const segments = splitEventIntoDaySegments(event, weekdays, dayjs, tz);
+    const segments = splitEventIntoDaySegments(event, dayBoundaries, dayjs, tz);
     expect(segments.map((s) => [s.start, s.end])).toEqual(
       expected.map(([start, end]) => [dayjs.tz(start, tz).format(), dayjs.tz(end, tz).format()])
     );
@@ -177,11 +178,11 @@ describe('splitEventIntoDaySegments', () => {
   });
 
   it('returns empty array for invalid or non-chronological events', () => {
-    expect(splitEventIntoDaySegments({ start: 'invalid', end: 'invalid' }, weekdays, dayjs)).toEqual([]);
+    expect(splitEventIntoDaySegments({ start: 'invalid', end: 'invalid' }, dayBoundaries, dayjs)).toEqual([]);
     expect(
       splitEventIntoDaySegments(
         { start: '2026-11-17T12:00:00Z', end: '2026-11-17T10:00:00Z' },
-        weekdays,
+        dayBoundaries,
         dayjs
       )
     ).toEqual([]);

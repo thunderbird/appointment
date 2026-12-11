@@ -7,6 +7,7 @@ import timezone from 'dayjs/plugin/timezone';
 import i18ninstance from '@/composables/i18n';
 import useDayJS from '@/composables/dayjs';
 import WeekCalendar from '@/views/DashboardView/components/WeekCalendar.vue';
+import { timeFormat } from '@/utils';
 
 // Needed to create pending appointment slots before mounting, like the appointment store does
 dayjs.extend(utc);
@@ -195,5 +196,70 @@ describe('WeekCalendar', () => {
     // The parent weekday header for Tuesday is at gridColumn: 4
     const parentHeader = allDayItems[0].element.closest('.calendar-weekday-header');
     expect(parentHeader.style.gridColumn).toBe('4');
+  });
+
+  it('splits pending appointments across midnight and shows original time range on hover popup', async () => {
+    const startUtc = '2026-11-10T22:00:00Z'; // Tuesday 22:00 London
+    const durationMinutes = 180; // Ends Wednesday 01:00 London
+    wrapper = mount(
+      WeekCalendar,
+      getMountOptions({
+        pendingAppointments: [
+          {
+            id: 42,
+            title: 'Overnight Review',
+            duration: durationMinutes,
+            calendar_title: 'Work Calendar',
+            slots: [{ start: dayjs(startUtc).tz('Europe/London'), duration: durationMinutes }],
+          },
+        ],
+      })
+    );
+
+    const pendingSlices = wrapper.findAll('.pending-appointment');
+    expect(pendingSlices).toHaveLength(2);
+
+    // Tuesday 22:00 - 24:00 (2h = 120px - 2px gap = 118px)
+    expect(gridPosition(pendingSlices[0])).toEqual({ column: '4', row: '23' });
+    expect(pendingSlices[0].element.style.height).toBe('max(1.5rem, 118px)');
+
+    // Wednesday 00:00 - 01:00 (1h = 60px - 2px gap = 58px)
+    expect(gridPosition(pendingSlices[1])).toEqual({ column: '5', row: '1' });
+    expect(pendingSlices[1].element.style.height).toBe('max(1.5rem, 58px)');
+
+    // Hovering the Wednesday slice shows the original Tuesday start and Wednesday end in popup
+    await pendingSlices[1].trigger('mouseenter');
+    const popup = wrapper.get('.event-popup');
+    const fmt = timeFormat();
+    const expectedStart = dayjs(startUtc).tz('Europe/London');
+    const expectedEnd = expectedStart.add(durationMinutes, 'minute');
+    expect(popup.text()).toContain(
+      `${expectedStart.format('dddd L')}${expectedStart.format(`, ${fmt} - `)}${expectedEnd.format(fmt)}`
+    );
+  });
+
+  it('renders multi-day all-day events in backend timestamp format across all covered days', () => {
+    wrapper = mount(
+      WeekCalendar,
+      getMountOptions({
+        activeDateRange: { start: '2026-11-08', end: '2026-11-14' },
+        timezone: 'America/Vancouver',
+        events: [
+          {
+            title: 'Multi-Day Summit',
+            start: '2026-11-10T00:00:00',
+            end: '2026-11-13T00:00:00',
+            all_day: true,
+          },
+        ],
+      })
+    );
+
+    const allDayItems = wrapper.findAll('.all-day-event-item');
+    // Exclusive end 2026-11-13T00:00:00 covers Tue Nov 10, Wed Nov 11, and Thu Nov 12 (columns 4, 5, 6)
+    expect(allDayItems).toHaveLength(3);
+    expect(
+      allDayItems.map((item) => item.element.closest('.calendar-weekday-header').style.gridColumn)
+    ).toEqual(['4', '5', '6']);
   });
 });

@@ -5,7 +5,14 @@ import { dayjsKey } from '@/keys';
 import { useBookingViewStore } from '@/stores/booking-view-store';
 import { useUserStore } from '@/stores/user-store';
 import EventPopup from '@/elements/EventPopup.vue';
-import { assignEventLanes, initialEventPopupData, showEventPopup, splitEventIntoDaySegments, timeFormat } from '@/utils';
+import {
+  assignEventLanes,
+  getWeekDayBoundaries,
+  initialEventPopupData,
+  showEventPopup,
+  splitEventIntoDaySegments,
+  timeFormat,
+} from '@/utils';
 import { Appointment, EventPopup as EventPopupType, GridElement, GridTimeSlot, RemoteEvent, Slot } from '@/models';
 import { BookingStatus, DateFormatStrings } from '@/definitions';
 import { Dayjs } from 'dayjs';
@@ -98,7 +105,28 @@ function syncScroll(source: 'header' | 'body') {
   });
 }
 
-function onRemoteEventMouseEnter(event: MouseEvent, remoteEvent) {
+type GridEventSegment<T> = T &
+  GridElement & {
+    start: string;
+    end: string;
+    originalStart: string;
+    originalEnd: string;
+  };
+
+type GridRemoteEvent = GridEventSegment<RemoteEvent>;
+type GridPendingAppointment = GridEventSegment<Appointment>;
+
+type HoveredCalendarEvent = {
+  title: string;
+  start?: string;
+  end?: string;
+  originalStart?: string;
+  originalEnd?: string;
+  calendar_title?: string;
+  all_day?: boolean;
+};
+
+function onRemoteEventMouseEnter(event: MouseEvent, remoteEvent: HoveredCalendarEvent) {
   const origStart = remoteEvent.originalStart || remoteEvent.start;
   const origEnd = remoteEvent.originalEnd || remoteEvent.end;
   const popupEvent = {
@@ -254,23 +282,18 @@ const timeSlotsForGrid = computed(() => {
 });
 
 /**
+ * Pre-computed [start, end) boundaries for each day in the active week.
+ */
+const weekDayBoundaries = computed(() => getWeekDayBoundaries(weekdays.value, dj, tz.value));
+
+/**
  * Generates an array of pending appointments that fall within the active week with grid positioning info
  */
-const filteredPendingAppointmentsForGrid = computed(() => {
+const filteredPendingAppointmentsForGrid = computed<GridPendingAppointment[]>(() => {
   const slots = timeSlotsForGrid.value;
   if (!slots.length) return [];
 
-  const weekStart = rangeStart.value.startOf('day');
-  const weekEnd = rangeEnd.value.endOf('day');
-
-  const pendingAppointmentsWithinActiveWeek = props.pendingAppointments.filter((appointment) => {
-    const appointmentStart = dj(appointment.slots[0].start).tz(tz.value);
-    const appointmentEnd = appointmentStart.add(appointment.duration, 'minute');
-    return appointmentStart.isBefore(weekEnd) && appointmentEnd.isAfter(weekStart);
-  });
-
-  const segments: any[] = [];
-  for (const appointment of pendingAppointmentsWithinActiveWeek) {
+  return props.pendingAppointments.flatMap((appointment) => {
     const appointmentStart = dj(appointment.slots[0].start).tz(tz.value);
     const appointmentEnd = appointmentStart.add(appointment.duration, 'minute');
     const daySegments = splitEventIntoDaySegments(
@@ -278,33 +301,29 @@ const filteredPendingAppointmentsForGrid = computed(() => {
         start: appointmentStart,
         end: appointmentEnd,
       },
-      weekdays.value,
+      weekDayBoundaries.value,
       dj,
       tz.value
     );
 
-    for (const segment of daySegments) {
+    return daySegments.reduce<GridPendingAppointment[]>((acc, segment) => {
       const segStart = dj(segment.start).tz(tz.value);
       const segEnd = dj(segment.end).tz(tz.value);
       const gridPosition = calculateEventGridPosition(segStart, segEnd, slots, 2, 0);
 
       if (gridPosition) {
-        segments.push({
+        acc.push({
           ...appointment,
           ...gridPosition,
-          title: appointment.title,
           start: segment.start,
           end: segment.end,
           originalStart: segment.originalStart,
           originalEnd: segment.originalEnd,
-          calendar_title: appointment.calendar_title,
-          calendar_color: appointment.calendar_color,
         });
       }
-    }
-  }
-
-  return segments;
+      return acc;
+    }, []);
+  });
 });
 
 /**
@@ -312,30 +331,16 @@ const filteredPendingAppointmentsForGrid = computed(() => {
  * This intentionally excludes all-day events since those are not rendered inside the grid.
  * Events spanning multiple days or crossing midnight are split across individual days.
  */
-const filteredRemoteEventsForGrid = computed(() => {
+const filteredRemoteEventsForGrid = computed<GridRemoteEvent[]>(() => {
   const slots = timeSlotsForGrid.value;
   if (!slots.length) return [];
 
-  const weekStart = rangeStart.value.startOf('day');
-  const weekEnd = rangeEnd.value.endOf('day');
+  return props.events.flatMap((remoteEvent) => {
+    if (remoteEvent.all_day) return [];
 
-  const remoteEventsWithinActiveWeek = props.events.filter((remoteEvent) => {
-    if (remoteEvent.all_day) return false;
-    const eventStart = dj(remoteEvent.start).tz(tz.value);
-    const eventEnd = dj(remoteEvent.end).tz(tz.value);
-    return eventStart.isBefore(weekEnd) && eventEnd.isAfter(weekStart);
-  });
+    const daySegments = splitEventIntoDaySegments(remoteEvent, weekDayBoundaries.value, dj, tz.value);
 
-  const segments: any[] = [];
-  for (const remoteEvent of remoteEventsWithinActiveWeek) {
-    const daySegments = splitEventIntoDaySegments(
-      remoteEvent,
-      weekdays.value,
-      dj,
-      tz.value
-    );
-
-    for (const segment of daySegments) {
+    return daySegments.reduce<GridRemoteEvent[]>((acc, segment) => {
       const segStart = dj(segment.start).tz(tz.value);
       const segEnd = dj(segment.end).tz(tz.value);
       const gridPosition = calculateEventGridPosition(segStart, segEnd, slots, 2, 0);
@@ -347,7 +352,7 @@ const filteredRemoteEventsForGrid = computed(() => {
       // Only show remote event, if we have a valid grid position and if we don't already have calculated
       // a placeholder for a pending (HOLD) event
       if (gridPosition && !hasPendingPlaceholder) {
-        segments.push({
+        acc.push({
           ...remoteEvent,
           ...gridPosition,
           start: segment.start,
@@ -356,10 +361,9 @@ const filteredRemoteEventsForGrid = computed(() => {
           originalEnd: segment.originalEnd,
         });
       }
-    }
-  }
-
-  return segments;
+      return acc;
+    }, []);
+  });
 });
 
 /**
@@ -401,40 +405,27 @@ const filteredRemoteAllDayEvents = computed(() => {
   const slots = timeSlotsForGrid.value;
   if (!slots.length) return [];
 
-  const { start, end } = props.activeDateRange;
-  const rangeStartStr = start.slice(0, 10);
-  const rangeEndStr = end.slice(0, 10);
-
-  const remoteAllDayEventsWithinActiveWeek = props.events.filter((remoteEvent) => {
-    if (!remoteEvent.all_day) return false;
-    const startDateStr = remoteEvent.start.slice(0, 10);
-    const rawEndStr = remoteEvent.end ? remoteEvent.end.slice(0, 10) : startDateStr;
-    const isExclusive =
-      remoteEvent.end &&
-      rawEndStr > startDateStr &&
-      (!remoteEvent.end.includes('T') || remoteEvent.end.includes('T00:00:00'));
-    const endDateStr = isExclusive
-      ? dj(rawEndStr).subtract(1, 'day').format('YYYY-MM-DD')
-      : rawEndStr;
-
-    return startDateStr <= rangeEndStr && endDateStr >= rangeStartStr;
-  });
-
-  return weekdays.value.map((day) => {
-    const dayStr = day.format('YYYY-MM-DD');
-    return remoteAllDayEventsWithinActiveWeek.filter((remoteEvent) => {
+  const allDayEventsWithRanges = props.events
+    .filter((remoteEvent) => remoteEvent.all_day)
+    .map((remoteEvent) => {
       const startDateStr = remoteEvent.start.slice(0, 10);
       const rawEndStr = remoteEvent.end ? remoteEvent.end.slice(0, 10) : startDateStr;
       const isExclusive =
-        remoteEvent.end &&
+        Boolean(remoteEvent.end) &&
         rawEndStr > startDateStr &&
         (!remoteEvent.end.includes('T') || remoteEvent.end.includes('T00:00:00'));
       const endDateStr = isExclusive
         ? dj(rawEndStr).subtract(1, 'day').format('YYYY-MM-DD')
         : rawEndStr;
 
-      return dayStr >= startDateStr && dayStr <= endDateStr;
+      return { remoteEvent, startDateStr, endDateStr };
     });
+
+  return weekdays.value.map((day) => {
+    const dayStr = day.format('YYYY-MM-DD');
+    return allDayEventsWithRanges
+      .filter(({ startDateStr, endDateStr }) => dayStr >= startDateStr && dayStr <= endDateStr)
+      .map(({ remoteEvent }) => remoteEvent);
   });
 });
 
@@ -601,7 +592,7 @@ onMounted(() => {
       <!-- Remote events -->
       <div
         v-for="remoteEvent in filteredRemoteEventsForGrid"
-        :key="`${remoteEvent?.id || remoteEvent?.title || 'remote'}-${remoteEvent?.start}-${remoteEvent?.gridColumn}`"
+        :key="`${remoteEvent?.uuid || remoteEvent?.title || 'remote'}-${remoteEvent?.start}-${remoteEvent?.gridColumn}`"
         class="event-item remote-event"
         :class="{ dark: isDarkMode }"
         :style="{
