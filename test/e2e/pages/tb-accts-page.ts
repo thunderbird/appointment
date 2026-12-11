@@ -1,5 +1,5 @@
 import { expect, type Page, type Locator } from '@playwright/test';
-import { TB_ACCTS_EMAIL, TB_ACCTS_PWORD, TIMEOUT_1_SECOND, TIMEOUT_10_SECONDS, TIMEOUT_30_SECONDS } from '../const/constants';
+import { IOS_SAFARI_PROJECT, TB_ACCTS_EMAIL, TB_ACCTS_PWORD, TIMEOUT_1_SECOND, TIMEOUT_10_SECONDS, TIMEOUT_30_SECONDS } from '../const/constants';
 
 export class TBAcctsPage {
   readonly page: Page;
@@ -31,9 +31,17 @@ export class TBAcctsPage {
    */
   async signIn(testProjectName: string = 'desktop') {
     console.log('signing in to TB Accounts');
-    expect(TB_ACCTS_EMAIL, 'getting TB_ACCTS_EMAIL env var').toBeTruthy();
-    expect(TB_ACCTS_PWORD, 'getting TB_ACCTS_PWORD env var').toBeTruthy();
+    const isIosSafari = testProjectName === IOS_SAFARI_PROJECT;
+    expect(isIosSafari ? process.env.TB_ACCTS_EMAIL : TB_ACCTS_EMAIL, 'getting TB_ACCTS_EMAIL env var').toBeTruthy();
+    expect(isIosSafari ? process.env.TB_ACCTS_PWORD : TB_ACCTS_PWORD, 'getting TB_ACCTS_PWORD env var').toBeTruthy();
     await expect(this.emailInput).toBeVisible({ timeout: TIMEOUT_30_SECONDS });
+    if (isIosSafari) {
+      await this.emailInput.fill(TB_ACCTS_EMAIL);
+      await this.passwordInput.fill(TB_ACCTS_PWORD);
+      // Appointment readiness is checked by the caller after Keycloak submits.
+      await this.signInButton.click({ timeout: TIMEOUT_10_SECONDS });
+      return;
+    }
     await this.emailInput.fill(String(TB_ACCTS_EMAIL));
     await this.page.waitForTimeout(TIMEOUT_1_SECOND);
     await this.passwordInput.fill(String(TB_ACCTS_PWORD));

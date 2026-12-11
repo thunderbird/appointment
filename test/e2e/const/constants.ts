@@ -27,6 +27,8 @@ export const APPT_DISPLAY_NAME = String(process.env.APPT_DISPLAY_NAME);
 export const APPT_BOOKEE_NAME = String(process.env.APPT_BOOKEE_NAME);
 export const APPT_BOOKEE_EMAIL = String(process.env.APPT_BOOKEE_EMAIL);
 
+export const IOS_SAFARI_PROJECT = 'ios-safari';
+
 // playwright test tags
 export const PLAYWRIGHT_TAG_PROD_SANITY = '@prod-sanity';
 export const PLAYWRIGHT_TAG_STAGE_SANITY = '@stage-sanity';
@@ -53,7 +55,6 @@ export const APPT_START_OF_WEEK_DASHBOARD_MON = 'Mon';
 // local browser store values
 export const APPT_BROWSER_STORE_LANGUAGE_EN = 'en';
 export const APPT_BROWSER_STORE_LANGUAGE_DE = 'de';
-export const APPT_BROWSER_STORE_THEME_LIGHT = 'light';
 export const APPT_BROWSER_STORE_THEME_DARK = 'dark';
 export const APPT_BROWSER_STORE_START_WEEK_SUN = 7;
 export const APPT_BROWSER_STORE_START_WEEK_MON = 1;
