@@ -34,13 +34,15 @@ def resolve_locale(preferred: str | None, fallback: str = FALLBACK_LOCALE) -> st
     return match_locale(preferred) or match_locale(fallback) or FALLBACK_LOCALE
 
 
-class _CatalogResourceLoader(FluentResourceLoader):
-    @lru_cache(maxsize=16)
-    def _load_resources(self, locale: str, resource_ids: tuple[str, ...]):
-        return tuple(super().resources(locale, list(resource_ids)))
+@lru_cache(maxsize=16)
+def _load_catalog_resources(roots: tuple[str, ...], locale: str, resource_ids: tuple[str, ...]):
+    loader = FluentResourceLoader(list(roots))
+    return tuple(loader.resources(locale, list(resource_ids)))
 
+
+class _CatalogResourceLoader(FluentResourceLoader):
     def resources(self, locale: str, resource_ids: list[str]):
-        yield from self._load_resources(locale, tuple(resource_ids))
+        yield from _load_catalog_resources(tuple(self.roots), locale, tuple(resource_ids))
 
 
 # Share the parsed catalogs. Each formatter keeps its own lazily initialized bundles.
