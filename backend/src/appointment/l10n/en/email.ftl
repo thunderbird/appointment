@@ -72,6 +72,7 @@ new-booking-plain = { $name } ({ $email }) has just booked { $date }
 # $schedule_name (String) - The name of the schedule used to book the appointment
 # $duration (Number) - Length of minutes the appointment will be
 new-booking-html-heading = { $name } ({ $email }) has just booked time in { $schedule_name }:
+
 ## Booker Cancelled Appointment
 
 # Variables:
@@ -90,6 +91,7 @@ booker-cancelled-plain = { $name } ({ $email }) cancelled their booking for { $d
 # $schedule_name (String) - The name of the schedule used to book the appointment
 # $duration (Number) - Length of minutes the appointment would have been
 booker-cancelled-html-heading = { $name } ({ $email }) has cancelled their booking in { $schedule_name }:
+
 ## Confirm Appointment
 
 # Variables
