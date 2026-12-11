@@ -1,6 +1,6 @@
 // get the first key of given object that points to given value
 import { Ref } from 'vue';
-import { Dayjs } from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
 import { i18nType } from '@/composables/i18n';
 import { config } from '@/config';
 import {
@@ -408,6 +408,69 @@ export const assignEventLanes = (
   return events.map((event) => result.get(event));
 };
 
+export type DayBoundary = {
+  start: Dayjs;
+  end: Dayjs;
+};
+
+/**
+ * Pre-computes [start, end) Dayjs boundaries for each day in a week,
+ * avoiding repeated timezone boundary parsing when splitting multiple events.
+ */
+export const getWeekDayBoundaries = (weekdays: Dayjs[], dj: typeof dayjs, tz?: string): DayBoundary[] =>
+  weekdays.map((day) => ({
+    start: tz ? dj.tz(day.format('YYYY-MM-DD'), tz) : day.startOf('day'),
+    end: tz ? dj.tz(day.add(1, 'day').format('YYYY-MM-DD'), tz) : day.add(1, 'day').startOf('day'),
+  }));
+
+const toZonedDayjs = (value: string | Dayjs, dj: typeof dayjs, tz?: string): Dayjs =>
+  tz ? dj(value).tz(tz) : dj(value);
+
+/**
+ * Splits a calendar event across pre-computed day boundaries.
+ * Events spanning multiple days or crossing midnight are broken into one segment per day,
+ * clamped to each day's [00:00, 24:00] boundary.
+ */
+export const splitEventIntoDaySegments = <T extends { start: string | Dayjs; end: string | Dayjs }>(
+  event: T,
+  dayBoundaries: DayBoundary[],
+  dj: typeof dayjs,
+  tz?: string
+): Array<T & { start: string; end: string; originalStart: string; originalEnd: string }> => {
+  const start = toZonedDayjs(event.start, dj, tz);
+  const end = toZonedDayjs(event.end, dj, tz);
+  const startMs = start.valueOf();
+  const endMs = end.valueOf();
+
+  if (!start.isValid() || !end.isValid() || endMs < startMs) {
+    return [];
+  }
+
+  const originalStart = typeof event.start === 'string' ? event.start : event.start.format();
+  const originalEnd = typeof event.end === 'string' ? event.end : event.end.format();
+  const isZeroLength = startMs === endMs;
+
+  return dayBoundaries.flatMap(({ start: dayStart, end: dayEnd }) => {
+    const dayStartMs = dayStart.valueOf();
+    const overlaps =
+      startMs < dayEnd.valueOf() && (endMs > dayStartMs || (isZeroLength && startMs === dayStartMs));
+    if (!overlaps) return [];
+
+    const segStart = startMs > dayStartMs ? start : dayStart;
+    const segEnd = endMs < dayEnd.valueOf() ? end : dayEnd;
+
+    return [
+      {
+        ...event,
+        start: segStart.format(),
+        end: segEnd.format(),
+        originalStart,
+        originalEnd,
+      },
+    ];
+  });
+};
+
 export default {
   arrayRotate,
   timeFormat,
@@ -424,4 +487,6 @@ export default {
   getStartOfWeek,
   getEndOfWeek,
   assignEventLanes,
+  getWeekDayBoundaries,
+  splitEventIntoDaySegments,
 };
