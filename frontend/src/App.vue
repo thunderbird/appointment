@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { profileLocale, resolveLocale } from '@/composables/i18n';
 import { pageLocale, syncPageLocale } from '@/composables/page-locale';
 import { createFetch } from '@vueuse/core';
-import { inject, provide, computed, onMounted, ref, watch } from 'vue';
+import { inject, provide, computed, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { UAParser } from 'ua-parser-js';
@@ -38,7 +39,7 @@ const router = useRouter();
 const redirectingToLogin = ref(false);
 const sessionReady = ref(false);
 const confirmationReadyPath = ref<string>();
-const preferredLocale = computed(() => user.authenticated ? user.data.settings?.language : null);
+const preferredLocale = computed(() => isOidcAuth && user.authenticated ? profileLocale(user.data.settings) : null);
 
 watch(
   [() => route.path, preferredLocale, redirectingToLogin, sessionReady],
@@ -75,15 +76,15 @@ provide(sendUrlKey, config.sendUrl);
 const { isSame: isSameNotification, show: showNotification, lock: lockNotification } = siteNotificationStore;
 
 if (isOidcAuth) {
-  /**
-   * The user is reloaded after the access token is refreshed
-   * So let's use this event to silently update our copy of the access token
-   */
-  userManager.events.addUserLoaded(async () => {
-    const newAccessToken = (await userManager.getUser())?.access_token;
-    console.debug('[userManager] User Loaded Evt, is new token the same?', newAccessToken === user.data.accessToken);
-    user.data.accessToken = newAccessToken;
+  const unsubscribe = userManager.events.addUserLoaded(async (session) => {
+    // The login callback provisions the subscriber first and then loads the profile.
+    if (!user.authenticated || route.name === 'post-login' || route.name === 'logout') return;
+    if (user.data.accessToken === session.access_token) return;
+
+    user.data.accessToken = session.access_token;
+    await user.profile();
   });
+  onScopeDispose(unsubscribe);
 }
 
 // handle auth and fetch
@@ -91,9 +92,10 @@ const call = createFetch({
   baseUrl: apiUrl,
   options: {
     beforeFetch: async ({ options }) => {
+      // The browser language is the fallback when Keycloak has no preference.
       options.headers = {
         ...options.headers,
-        'Accept-Language': route.matched.length ? pageLocale(route.path, preferredLocale.value) : locale.value,
+        'Accept-Language': resolveLocale(),
         ...(user.authenticated ? { Authorization: `Bearer ${user.data.accessToken}` } : {}),
       };
       return { options };
@@ -208,7 +210,7 @@ const onPageLoad = async () => {
     resolution: deviceRes,
     effective_resolution: effectiveDeviceRes,
     user_agent: navigator.userAgent,
-    locale: pageLocale(route.path, preferredLocale.value),
+    locale: document.documentElement.lang,
   }).json();
 
   const { data } = response;
@@ -235,7 +237,20 @@ provide(refreshKey, getDbData);
 
 onMounted(async () => {
   // Ensure we have a cookie available for POST/PUT/DELETEs
-  await call('session-info').get();
+  await call('session-info', {
+    beforeFetch: ({ options }) => ({
+      options: {
+        ...options,
+        headers: {
+          ...options.headers,
+          'Accept-Language': route.matched.length ? pageLocale(route.path, preferredLocale.value) : locale.value,
+        },
+      },
+    }),
+  }).get();
+  if (user.authenticated && !routeIsLogout.value && (!routeIsPublic.value || route.name === 'using-zoom-docs')) {
+    await user.profile();
+  }
   sessionReady.value = true;
 
   if (usePosthog) {

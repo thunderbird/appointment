@@ -3,7 +3,6 @@ import re
 from unittest.mock import MagicMock
 
 from babel.dates import format_date
-import pytest
 from starlette_context import request_cycle_context
 
 from appointment.controller.mailer import (
@@ -18,7 +17,7 @@ from appointment.controller.mailer import (
     Attachment,
 )
 from appointment.database import schemas
-from appointment.defines import PRIVACY_POLICY_URL, SUPPORTED_LOCALES, TERMS_URL
+from appointment.defines import PRIVACY_POLICY_URL, TERMS_URL
 from appointment.middleware.l10n import L10n
 
 
@@ -370,8 +369,7 @@ class TestMailer:
 
         assert call_order.index('build') < call_order.index('smtp_connect')
 
-    @pytest.mark.skipif('de' not in SUPPORTED_LOCALES, reason='Requires the German catalog')
-    def test_booking_emails_use_correct_language(self, faker):
+    def test_booking_emails_use_correct_language(self, faker, with_test_locales):
         """Bookee's invite email should be in German (bookee's language from context),
         while the owner's new-booking email should be in English (owner's explicit lang).
 
@@ -398,7 +396,7 @@ class TestMailer:
             )
 
             # Subject should be in German (bookee's context language)
-            assert 'Buchung bestätigt' in invite_mail.subject
+            assert invite_mail.subject == 'German invitation subject'
             assert 'Booking confirmed' not in invite_mail.subject
             assert invite_mail.lang == 'de'
             assert invite_mail.day == format_date(now, format='full', locale='de')
@@ -423,7 +421,7 @@ class TestMailer:
             assert 'has just booked' in text
             assert 'hat soeben' not in text
 
-    def test_owner_notification_without_saved_locale_uses_default(self, monkeypatch):
+    def test_owner_notification_without_saved_locale_uses_default(self, monkeypatch, with_test_locales):
         from appointment.tasks.emails import send_new_booking_email
 
         sent = []

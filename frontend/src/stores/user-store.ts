@@ -135,7 +135,8 @@ export const useUserStore = defineStore('user', () => {
       preferredEmail: subscriber?.preferred_email ?? subscriber.email,
       level: subscriber.level,
       settings: {
-        language: subscriber.language,
+        language: isOidcAuth ? subscriber.preferred_locale ?? null : null,
+        localeSource: isOidcAuth ? 'keycloak' : undefined,
         timezone: subscriber.timezone,
         startOfWeek: subscriber.start_of_week,
       },
@@ -151,7 +152,12 @@ export const useUserStore = defineStore('user', () => {
    * Retrieve the current signed url and update store
    */
   const updateSignedUrl = async (): Promise<Error> => {
+    const accessToken = data.value.accessToken;
     const { error, data: sigData }: SignatureResponse = await call.value('me/signature').get().json();
+
+    if (accessToken !== data.value.accessToken) {
+      return { error: false };
+    }
 
     if (error.value || !sigData.value?.url) {
       return { error: sigData.value ?? error.value };
@@ -184,17 +190,20 @@ export const useUserStore = defineStore('user', () => {
    * @param inputData Subscriber data to throw into the db
    */
   const updateUser = async (inputData: Subscriber) => {
+    const accessToken = data.value.accessToken;
     const { error, data: userData }: SubscriberResponse = await call.value('me').put(inputData).json();
 
-    if (!error.value) {
-      // update user in store
-      updateProfile(userData.value);
-      await updateSignedUrl();
+    if (error.value) return { error: error.value };
 
+    if (accessToken !== data.value.accessToken) {
+      // A save can finish after token renewal. Refresh the same account with the new token.
+      if (data.value.accessToken && userData.value?.id != null && userData.value.id === data.value.id) return profile();
       return { error: false };
     }
 
-    return { error: error.value };
+    updateProfile(userData.value);
+    await updateSignedUrl();
+    return { error: false };
   };
 
   /**
@@ -206,7 +215,12 @@ export const useUserStore = defineStore('user', () => {
    * Update store with profile data from db
    */
   const profile = async (): Promise<Error> => {
+    const accessToken = data.value.accessToken;
     const { error, data: userData }: SubscriberResponse = await call.value('me').get().json();
+
+    if (accessToken !== data.value.accessToken) {
+      return { error: false };
+    }
 
     // Type error means they refreshed midway through the request. Don't log them out for this!
     if (error.value instanceof TypeError) {

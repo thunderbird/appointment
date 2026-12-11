@@ -331,12 +331,12 @@ class SubscriberIn(BaseModel):
     name: Annotated[str | None, StringConstraints(min_length=1, max_length=128, strip_whitespace=True)] = None
     avatar_url: str | None = None
     secondary_email: str | None = None
-    language: str | None = FALLBACK_LOCALE
     colour_scheme: ColourScheme = ColourScheme.system
     start_of_week: IsoWeekday = IsoWeekday.sunday
 
 
 class SubscriberBase(SubscriberIn):
+    language: str = FALLBACK_LOCALE  # Effective language for notifications, derived from the authenticated session.
     email: str = Field(min_length=1, max_length=200)
     preferred_email: str | None = None
     is_setup: bool | None = None
@@ -357,6 +357,7 @@ class Subscriber(SubscriberAuth):
 
 
 class SubscriberMeOut(SubscriberBase):
+    preferred_locale: str | None = None
     id: int
     unique_hash: Optional[str] = None
     user_link: Optional[str] = None

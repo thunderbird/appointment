@@ -37,8 +37,6 @@ export const PLAYWRIGHT_TAG_PROD_MOBILE_NIGHTLY = '@prod-mobile-nightly';
 export const PLAYWRIGHT_TAG_DEPLOYMENT_ANALYSIS = '@deployment-analysis';
 
 // general settings options
-export const APPT_LANGUAGE_SETTING_EN = 'EN — English';
-export const APPT_LANGUAGE_SETTING_DE = 'DE — German';
 export const APPT_THEME_SETTING_LIGHT = 'Light';
 export const APPT_THEME_SETTING_DARK = 'Dark';
 // set the Appointment time zone setting to the local timezone is where the test is running
@@ -51,8 +49,6 @@ export const APPT_START_OF_WEEK_DASHBOARD_SUN = 'Sun';
 export const APPT_START_OF_WEEK_DASHBOARD_MON = 'Mon';
 
 // local browser store values
-export const APPT_BROWSER_STORE_LANGUAGE_EN = 'en';
-export const APPT_BROWSER_STORE_LANGUAGE_DE = 'de';
 export const APPT_BROWSER_STORE_THEME_LIGHT = 'light';
 export const APPT_BROWSER_STORE_THEME_DARK = 'dark';
 export const APPT_BROWSER_STORE_START_WEEK_SUN = 7;

@@ -65,7 +65,10 @@ def session_info():
 
 @router.put('/me', response_model=schemas.SubscriberMeOut)
 def update_me(
-    data: schemas.SubscriberIn, db: Session = Depends(get_db), subscriber: Subscriber = Depends(get_subscriber)
+    data: schemas.SubscriberIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    subscriber: Subscriber = Depends(get_subscriber),
 ):
     """endpoint to update data of authenticated subscriber"""
     if subscriber.username != data.username and repo.subscriber.get_by_username(db, data.username):
@@ -86,6 +89,7 @@ def update_me(
         schedule_slugs=schedule_slugs_by_subscriber(db, subscriber),
         unique_hash=me.unique_hash,
         language=me.language,
+        preferred_locale=getattr(request.state, 'preferred_locale', None),
         colour_scheme=me.colour_scheme,
         start_of_week=me.start_of_week,
     )

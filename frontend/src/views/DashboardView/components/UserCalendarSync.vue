@@ -8,7 +8,6 @@ import { useI18n } from 'vue-i18n';
 import { Dayjs } from 'dayjs';
 import { useCalendarStore } from '@/stores/calendar-store';
 import { useScheduleStore } from '@/stores/schedule-store';
-import { useUserStore } from '@/stores/user-store';
 
 const loading = defineModel<boolean>('loading', { required: true });
 
@@ -17,10 +16,9 @@ const props = defineProps<{
 }>();
 
 const refresh = inject(refreshKey);
-const { t } = useI18n();
+const { t, locale } = useI18n({ useScope: 'global' });
 
 const calendarStore = useCalendarStore();
-const userStore = useUserStore();
 const scheduleStore = useScheduleStore();
 
 const { firstSchedule } = storeToRefs(scheduleStore);
@@ -28,9 +26,7 @@ const { firstSchedule } = storeToRefs(scheduleStore);
 const lastRefreshedTime = ref(new Date());
 
 const { now } = useNow({ interval: 30000, controls: true });
-const timeAgo = computed(() =>
-  formatTimeAgoIntl(lastRefreshedTime.value, { locale: userStore?.data?.settings?.language }, now.value)
-);
+const timeAgo = computed(() => formatTimeAgoIntl(lastRefreshedTime.value, { locale: locale.value }, now.value));
 
 const scheduleCalendar = computed(() => {
   return calendarStore.calendarById(firstSchedule.value?.calendar_id);

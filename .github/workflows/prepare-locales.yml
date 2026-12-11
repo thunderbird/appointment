@@ -1,0 +1,42 @@
+name: Prepare Appointment translations
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Check out the shared translation catalogs
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: thunderbird/thundermail-l10n
+          ref: refs/heads/main
+          path: .cache/thundermail-l10n
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.15.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'frontend/pnpm-lock.yaml'
+      - name: Install the Vue I18n message compiler
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Prepare Vue and Fluent catalogs
+        run: |
+          python3 -m venv "$RUNNER_TEMP/l10n-venv"
+          "$RUNNER_TEMP/l10n-venv/bin/pip" install 'fluent.syntax==0.19.0'
+          "$RUNNER_TEMP/l10n-venv/bin/python" scripts/prepare-locales.py .cache/thundermail-l10n --output "$RUNNER_TEMP/appointment-locales"
+          revision=$(git -C .cache/thundermail-l10n rev-parse HEAD)
+          echo "thundermail-l10n revision: $revision" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appointment-locales
+          path: ${{ runner.temp }}/appointment-locales
+          if-no-files-found: error

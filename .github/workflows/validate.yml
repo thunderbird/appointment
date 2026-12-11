@@ -24,8 +24,10 @@ permissions:
 jobs:
   detect-changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      validate-iac: ${{ steps.check.outputs.validate-iac }}
       validate-backend: ${{ steps.check.outputs.validate-backend }}
       validate-frontend: ${{ steps.check.outputs.validate-frontend }}
       validate-pulumi: ${{ steps.check.outputs.validate-pulumi }}
@@ -38,21 +40,35 @@ jobs:
         filters: |
           validate-backend:
             - 'backend/**'
+            - 'scripts/prepare-locales.py'
+            - '.github/workflows/prepare-locales.yml'
             - '.github/workflows/validate.yml'
           validate-frontend:
             - 'frontend/**'
+            - 'scripts/prepare-locales.py'
+            - '.github/workflows/prepare-locales.yml'
             - '.github/workflows/validate.yml'
           validate-pulumi:
             - 'pulumi/**'
             - '.github/workflows/validate.yml'
 
-  validate-backend:
+  prepare-locales:
     needs: detect-changes
+    if: needs.detect-changes.outputs.validate-backend == 'true' || needs.detect-changes.outputs.validate-frontend == 'true'
+    uses: ./.github/workflows/prepare-locales.yml
+
+  validate-backend:
+    needs: [detect-changes, prepare-locales]
     runs-on: ubuntu-latest
     if: needs.detect-changes.outputs.validate-backend == 'true'
 
     steps:
       - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -67,6 +83,8 @@ jobs:
           python -m pip install -e .'[test]'
 
       - name: Test with pytest
+        env:
+          APPOINTMENT_REQUIRE_TRANSLATIONS: 'true'
         working-directory: ./backend
         run: |
           current_dir=$(pwd)
@@ -87,11 +105,16 @@ jobs:
           cd ./backend && ruff format --check
 
   validate-frontend:
-    needs: detect-changes
+    needs: [detect-changes, prepare-locales]
     runs-on: ubuntu-latest
     if: needs.detect-changes.outputs.validate-frontend == 'true'
     steps:
       - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
 
       - uses: pnpm/action-setup@v6
         with:
@@ -117,6 +140,8 @@ jobs:
           cd ./frontend && pnpm run build
 
       - name: Test with vitest
+        env:
+          APPOINTMENT_REQUIRE_TRANSLATIONS: 'true'
         run: |
           cd ./frontend && pnpm run test --run
 
@@ -175,6 +200,7 @@ jobs:
     if: always()
     needs:
       - detect-changes
+      - prepare-locales
       - validate-backend
       - validate-frontend
       - validate-frontend-nginx
@@ -184,6 +210,7 @@ jobs:
       - name: Check validation results
         env:
           DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
+          LOCALES_RESULT: ${{ needs.prepare-locales.result }}
           BACKEND_RESULT: ${{ needs.validate-backend.result }}
           FRONTEND_RESULT: ${{ needs.validate-frontend.result }}
           FRONTEND_NGINX_RESULT: ${{ needs.validate-frontend-nginx.result }}
@@ -195,6 +222,7 @@ jobs:
           fi
 
           for result in \
+            "$LOCALES_RESULT" \
             "$BACKEND_RESULT" \
             "$FRONTEND_RESULT" \
             "$FRONTEND_NGINX_RESULT" \
