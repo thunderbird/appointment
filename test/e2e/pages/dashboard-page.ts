@@ -1,11 +1,11 @@
 import { expect, type Page, type Locator } from '@playwright/test';
-import { format } from 'date-fns';
 
 import {
   APPT_BOOKINGS_PAGE,
   APPT_DASHBOARD_MONTH_PAGE,
   TIMEOUT_3_SECONDS,
 } from '../const/constants';
+import { convertSlotToTimeZone } from '../utils/timezone';
 
 
 export class DashboardPage {
@@ -42,21 +42,28 @@ export class DashboardPage {
    * in the host account's list of bookings.
    * @param selectedSlot String containing date time of the requested slot (format 'event-2026-01-23 17:00')
    * as provided from the bookee page (dom element of the requested time slot)
+   * @param bookeeTimeZone IANA timezone the public booking page displayed the slot in
    */
-  async verifyEventCreated(selectedSlot: string) {
+  async verifyEventCreated(selectedSlot: string, bookeeTimeZone: string) {
     // now wait a max of 2 minutes for the newly request appt to appear in the dashboard pending appts list
     await expect(async () => {
       await this.gotoBookings();
       await this.page.waitForTimeout(TIMEOUT_3_SECONDS);
 
-      // the selected slot date and time is received in the format 'event-2026-01-23 17:00', but on the bookings
-      // page list bookings are listed in the format of '01/23/2026, 5:00 PM'; so convert received string to match
-      const selectedSlotStr = selectedSlot.substring(6).replace(' ', 'T'); // '2026-01-23T17:00'
-      const selectedSlotDateObj = new Date(selectedSlotStr);
-      const selectedSlotFormattedDate = format(selectedSlotDateObj, 'MM/dd/yyyy, h:mm a'); // '01/23/2026, 5:00 PM'
+      // The bookings list renders in the host's profile timezone, which the app reloads from the
+      // server on every page load, so read it back rather than trying to override it.
+      const hostTimeZone: string = await this.page.evaluate(
+        () => JSON.parse(localStorage.getItem('tba/user') ?? '{}')?.settings?.timezone,
+      );
+
+      // the selected slot is received as 'event-2026-01-23 17:00' in the bookee's timezone, but the bookings
+      // page lists bookings as '01/23/2026, 5:00 PM' in the host's timezone; so convert it to match
+      const selectedSlotFormattedDate = convertSlotToTimeZone(selectedSlot, bookeeTimeZone, hostTimeZone);
 
       // now our selected slot is in the same format we can seach for it on the pending bookings list
-      console.log(`searching bookings list for event: ${selectedSlotFormattedDate}`);
+      console.log(
+        `searching bookings list for event: ${selectedSlotFormattedDate} (${bookeeTimeZone} -> ${hostTimeZone})`,
+      );
       const apptLocator = this.page.getByRole('button', { name: selectedSlotFormattedDate });
 
       // Wait for asynchronous booking propagation to put the event in the DOM
