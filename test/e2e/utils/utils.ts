@@ -10,7 +10,6 @@ import {
   APPT_PAGE_TITLE,
   APPT_DISPLAY_NAME,
   APPT_TIMEZONE_SETTING_PRIMARY,
-  APPT_BROWSER_STORE_THEME_LIGHT,
   APPT_BROWSER_STORE_START_WEEK_SUN,
   TIMEOUT_1_SECOND,
   TIMEOUT_2_SECONDS,
@@ -227,7 +226,6 @@ export const setDefaultUserSettingsLocalStore = async (page: Page, setTimeZone: 
   localUserStoreData['name'] = APPT_DISPLAY_NAME;
   localUserStoreData['settings'] = {
       ...localUserStoreData['settings'],
-      "colourScheme": APPT_BROWSER_STORE_THEME_LIGHT,
       "timezone": setTimeZone,
       "startOfWeek": APPT_BROWSER_STORE_START_WEEK_SUN,
   }
