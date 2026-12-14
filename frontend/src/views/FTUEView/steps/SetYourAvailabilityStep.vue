@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, inject, useTemplateRef, computed } from 'vue';
+import { ref, useTemplateRef, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   BubbleSelect,
@@ -11,13 +11,13 @@ import {
 } from '@thunderbirdops/services-ui';
 import { useFTUEStore } from '@/stores/ftue-store';
 import { useScheduleStore } from '@/stores/schedule-store';
-import { isoWeekdaysKey } from '@/keys';
+import { useIsoWeekdays } from '@/composables/dayjs';
 import { SelectOption } from '@/models';
 import { FtueStep, DEFAULT_SLOT_DURATION, SLOT_DURATION_OPTIONS } from '@/definitions';
 
 import StepTitle from '../components/StepTitle.vue';
 
-const isoWeekdays = inject(isoWeekdaysKey);
+const isoWeekdays = useIsoWeekdays();
 
 const { t } = useI18n();
 const ftueStore = useFTUEStore();
@@ -46,15 +46,15 @@ const isContinueButtonDisabled = computed(
   () => !weekdays.value.length || !startTime.value || !endTime.value || !duration.value || isLoading.value
 );
 
-const scheduleDayOptions: SelectOption[] = isoWeekdays.map((day) => ({
+const scheduleDayOptions = computed<SelectOption[]>(() => isoWeekdays.value.map((day) => ({
   label: day.min[0],
   value: day.iso,
-}));
+})));
 
-const bookingDurationOptions: SelectOption<string>[] = SLOT_DURATION_OPTIONS.map((duration) => ({
+const bookingDurationOptions = computed<SelectOption<string>[]>(() => SLOT_DURATION_OPTIONS.map((duration) => ({
   label: t('units.minutesShort', { value: duration }),
   value: duration.toString(),
-}));
+})));
 
 const onBackButtonClick = () => {
   ftueStore.moveToStep(FtueStep.CreateBookingPage, true);

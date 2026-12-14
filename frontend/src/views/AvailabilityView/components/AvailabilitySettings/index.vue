@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { inject, computed } from 'vue';
+import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { BubbleSelect, TextInput, SwitchToggle, CheckboxInput } from '@thunderbirdops/services-ui';
-import { isoWeekdaysKey } from '@/keys';
+import { useIsoWeekdays } from '@/composables/dayjs';
 import { useAvailabilityStore } from '@/stores/availability-store';
 import { useCalendarStore } from '@/stores/calendar-store';
 import { Availability, SelectOption } from '@/models';
@@ -15,7 +15,7 @@ import AvailabilityTimezoneSelect from './components/AvailabilityTimezoneSelect.
 import AvailabilitySelect from './components/AvailabilitySelect.vue';
 
 const { t } = useI18n();
-const isoWeekdays = inject(isoWeekdaysKey);
+const isoWeekdays = useIsoWeekdays();
 
 const availabilityStore = useAvailabilityStore();
 const calendarStore = useCalendarStore();
@@ -60,10 +60,10 @@ const weekDays = computed({
   },
 });
 
-const scheduleDayOptions: SelectOption[] = isoWeekdays.map((day) => ({
+const scheduleDayOptions = computed<SelectOption[]>(() => isoWeekdays.value.map((day) => ({
   label: day.short.toUpperCase(),
   value: day.iso,
-}));
+})));
 
 const useCustomAvailabilities = computed({
   get: () => currentState.value.use_custom_availabilities,

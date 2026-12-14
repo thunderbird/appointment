@@ -2,7 +2,6 @@ import { ConfigType, Dayjs, DayjsTimezone } from 'dayjs';
 import { CreateDurationType } from 'dayjs/plugin/duration';
 import { InjectionKey } from 'vue';
 import { Fetch, Refresh } from '@/models';
-import { IsoWeekday } from '@/composables/dayjs';
 
 /**
  * These are typed Symbols for use with inject/provide in VueJS
@@ -18,7 +17,6 @@ type DayjsType = ((_?: ConfigType) => Dayjs) & {
   locale: (preset?: string) => string;
 } & ((objToParse: any, format: string) => Dayjs);
 export const dayjsKey = Symbol('dayjs') as InjectionKey<DayjsType>;
-export const isoWeekdaysKey = Symbol('isoWeekdays') as InjectionKey<IsoWeekday[]>;
 export const tzGuessKey = Symbol('tzGuess') as InjectionKey<string>;
 
 // Provide urls for API and booking

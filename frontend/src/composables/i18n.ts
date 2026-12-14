@@ -1,6 +1,5 @@
 // init localization
 import { createI18n } from 'vue-i18n';
-import { defaultLocale } from '@/utils';
 
 // language source files
 import de from '@/locales/de.json';
@@ -11,10 +10,26 @@ const messages = {
   en, // English
 };
 
+/** Use a shipped catalog for a saved preference or the browser's first supported language. */
+export const resolveLocale = (preferred?: string | null): string => {
+  const supported = Object.keys(messages);
+  for (const candidate of [preferred, ...(navigator.languages ?? []), navigator.language]) {
+    if (typeof candidate !== 'string') continue;
+    let tag = candidate.trim().replaceAll('_', '-').toLowerCase();
+    if (!/^[a-z]{1,8}(?:-[a-z0-9]{1,8})*$/.test(tag)) continue;
+    while (tag) {
+      const locale = supported.find((value) => value.toLowerCase() === tag);
+      if (locale) return locale;
+      tag = tag.includes('-') ? tag.slice(0, tag.lastIndexOf('-')) : '';
+    }
+  }
+  return 'en';
+};
+
 const instance = createI18n({
   legacy: false,
   globalInjection: true,
-  locale: defaultLocale(),
+  locale: resolveLocale(),
   fallbackLocale: 'en',
   messages,
 });

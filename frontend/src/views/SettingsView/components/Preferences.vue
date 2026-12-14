@@ -4,12 +4,10 @@ import { useI18n } from 'vue-i18n';
 import { dayjsKey } from '@/keys';
 import { BubbleSelect, SelectInput } from '@thunderbirdops/services-ui';
 import { useSettingsStore } from '@/stores/settings-store';
-import { useUserStore } from '@/stores/user-store';
 import { storeToRefs } from 'pinia';
 
-const { t, availableLocales } = useI18n();
+const { t, locale, availableLocales } = useI18n();
 const dj = inject(dayjsKey);
-const userStore = useUserStore();
 
 const settingsStore = useSettingsStore();
 const { currentState } = storeToRefs(settingsStore);
@@ -47,9 +45,6 @@ const defaultTimeZone = computed({
 // Start of Week
 // Generate options dynamically using dayjs to respect current locale
 const availableStartOfTheWeekOptions = computed(() => {
-  // Access language to trigger recomputation when locale changes
-  void userStore.data.settings.language;
-
   // ISO weekday values: 1=Monday, 2=Tuesday, ..., 7=Sunday
   // dayjs weekday values: 0=Sunday, 1=Monday, ..., 6=Saturday
   const allDays = [
@@ -63,7 +58,7 @@ const availableStartOfTheWeekOptions = computed(() => {
   ];
 
   return allDays.map((day) => ({
-    label: dj().day(day.dayjsDay).format('ddd'),
+    label: dj().locale(locale.value).day(day.dayjsDay).format('ddd'),
     value: day.iso,
   }));
 });

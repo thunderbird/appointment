@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { useLocalStorage } from '@vueuse/core';
 import { i18n } from '@/composables/i18n';
+import { USER_STORAGE_KEY } from '@/composables/page-locale';
 import { computed, inject, ref } from 'vue';
 import {
   Subscriber,
@@ -43,7 +44,7 @@ const initialUserObject = {
 } as User;
 
 export const useUserStore = defineStore('user', () => {
-  const data = useLocalStorage('tba/user', structuredClone(initialUserObject));
+  const data = useLocalStorage(USER_STORAGE_KEY, structuredClone(initialUserObject));
 
   const call = ref(null);
 
@@ -59,7 +60,6 @@ export const useUserStore = defineStore('user', () => {
   // Init user config if not already available
   const dj = inject(dayjsKey);
   const defaultSettings = {
-    language: i18n.locale.value,
     timezone: dj.tz.guess(),
     startOfWeek: 7,
   };

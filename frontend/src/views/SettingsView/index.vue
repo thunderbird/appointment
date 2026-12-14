@@ -4,10 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { PrimaryButton, LinkButton, NoticeBar, NoticeBarTypes, IconButton } from '@thunderbirdops/services-ui';
-import { enumToObject } from '@/utils';
-import { callKey, dayjsKey } from '@/keys';
+import { deepClone, enumToObject } from '@/utils';
+import { callKey } from '@/keys';
 import { SettingsSections } from '@/definitions';
-import { Alert, SubscriberResponse } from '@/models';
+import { Alert, PydanticException, SubscriberResponse } from '@/models';
 import { useUserStore } from '@/stores/user-store';
 import { useCalendarStore } from '@/stores/calendar-store';
 import { useScheduleStore } from '@/stores/schedule-store';
@@ -23,8 +23,7 @@ import ConnectedApplications from './components/ConnectedApplications.vue';
 
 // component constants
 const call = inject(callKey);
-const dj = inject(dayjsKey);
-const { t, locale } = useI18n({ useScope: 'global' });
+const { t } = useI18n({ useScope: 'global' });
 const route = useRoute();
 const router = useRouter();
 
@@ -38,7 +37,7 @@ const calendarStore = useCalendarStore();
 const scheduleStore = useScheduleStore();
 const settingsStore = createSettingsStore(call);
 const externalConnectionsStore = useExternalConnectionsStore();
-const { currentState, isDirty } = storeToRefs(settingsStore);
+const { currentState, initialState, isDirty } = storeToRefs(settingsStore);
 
 const scrollToSection = (key: string) => {
   router.push({ name: route.name, hash: `#${key}` });
@@ -76,26 +75,13 @@ async function updatePreferences() {
 
   // Don't call the API if nothing hasn't changed
   if (JSON.stringify(obj) === JSON.stringify(originalValues)) {
-    return;
+    return false;
   }
 
   const { error }: SubscriberResponse = await call('me').put(obj).json();
+  if (error.value) throw error.value;
 
-  if (error.value) {
-    validationError.value = { title: (error.value as Error).message };
-    savingInProgress.value = false;
-    window.scrollTo(0, 0);
-    return;
-  }
-
-  // Update i18n locale to change language on the page without page refresh
-  locale.value = currentState.value.language;
-
-  // Update dayjs locale to match the new language
-  dj.locale(currentState.value.language);
-
-  // Update the userStore internal state with fresh backend values
-  await userStore.profile();
+  return true;
 }
 
 async function updateCalendarConnections() {
@@ -152,26 +138,54 @@ async function updateCalendarColors() {
   await Promise.all(calendarPromises);
 }
 
+function saveErrorMessage(error: unknown) {
+  const response = error as (PydanticException & { message?: string }) | null;
+  const detail = response?.detail;
+  const message =
+    typeof error === 'string'
+      ? error
+      : typeof detail === 'string'
+        ? detail
+        : (!Array.isArray(detail) && detail?.message) || response?.message;
+  return typeof message === 'string' && message ? message : t('error.somethingWentWrong');
+}
+
 async function onSaveChanges() {
+  clearNotices();
   savingInProgress.value = true;
 
   try {
-    await updatePreferences();
-    await updateCalendarConnections();
-    await updateScheduleDefaultCalendar();
-    await updateCalendarColors();
+    const preferencesSaved = await updatePreferences();
+    try {
+      await updateCalendarConnections();
+      await updateScheduleDefaultCalendar();
+      await updateCalendarColors();
+    } catch (error) {
+      // The preferences were already saved. Refresh them while preserving the calendar error.
+      if (preferencesSaved) await userStore.profile().catch(() => {});
+      throw error;
+    }
 
-    // Reload data form backend to reset currentState vs initialState
-    calendarStore.$reset();
-    settingsStore.$reset();
-
+    // Refresh the accepted locale after all save requests have finished.
+    const { error: refreshError } = preferencesSaved
+      ? await userStore.profile().catch((error: unknown) => ({ error }))
+      : {};
+    if (refreshError) {
+      // All writes succeeded. Keep the saved form values if the refresh fails.
+      initialState.value = { ...currentState.value, changedCalendars: {}, changedCalendarColors: {} };
+      currentState.value = deepClone(initialState.value);
+      validationError.value = { title: saveErrorMessage(refreshError) };
+    } else {
+      // Reload authoritative settings and reset the form's dirty state.
+      calendarStore.$reset();
+      settingsStore.$reset();
+    }
     saveSuccess.value = { title: t('info.settingsSavedSuccessfully') };
-    validationError.value = null;
-    window.scrollTo(0, 0);
   } catch (error) {
-    validationError.value = { title: error } as Alert;
+    validationError.value = { title: saveErrorMessage(error) };
   } finally {
     savingInProgress.value = false;
+    window.scrollTo(0, 0);
   }
 }
 
@@ -230,7 +244,7 @@ export default {
       </template>
     </notice-bar>
 
-    <notice-bar v-else-if="validationError" class="notice-bar" :type="NoticeBarTypes.Critical">
+    <notice-bar v-if="validationError" class="notice-bar" :type="NoticeBarTypes.Critical">
       {{ validationError.title }}
 
       <template #cta>
@@ -240,7 +254,7 @@ export default {
       </template>
     </notice-bar>
 
-    <notice-bar v-else-if="saveSuccess" class="notice-bar" :type="NoticeBarTypes.Success">
+    <notice-bar v-if="saveSuccess && !isDirty" class="notice-bar" :type="NoticeBarTypes.Success">
       {{ saveSuccess.title }}
 
       <template #cta>

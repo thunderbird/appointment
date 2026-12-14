@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { pageLocale, syncPageLocale } from '@/composables/page-locale';
 import { createFetch } from '@vueuse/core';
-import { inject, provide, computed, onMounted } from 'vue';
+import { inject, provide, computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { UAParser } from 'ua-parser-js';
@@ -29,11 +30,33 @@ import { isOidcAuth } from '@/composables/authSchemes';
 import NavBarMobile from './components/NavBarMobile.vue';
 
 // component constants
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const user = useUserStore();
 const apiUrl = inject(apiUrlKey);
 const route = useRoute();
 const router = useRouter();
+const redirectingToLogin = ref(false);
+const sessionReady = ref(false);
+const confirmationReadyPath = ref<string>();
+const preferredLocale = computed(() => user.authenticated ? user.data.settings?.language : null);
+
+watch(
+  [() => route.path, preferredLocale, redirectingToLogin, sessionReady],
+  ([path, preferred, redirecting, ready]) => {
+    if (confirmationReadyPath.value !== path) confirmationReadyPath.value = undefined;
+    if (!route.matched.length || redirecting || route.name === 'logout' || route.name === 'post-login') return;
+    if (route.name === 'confirmation') {
+      // Let the session and any locale reload finish before the view submits the owner's decision.
+      if (ready && !syncPageLocale(path, preferred, confirmationReadyPath.value !== path)) {
+        confirmationReadyPath.value = path;
+      }
+      return;
+    }
+    syncPageLocale(path, preferred, !(route.name === 'login' && isOidcAuth));
+  },
+  // The existing user store must persist accepted profile data before startup reads it back.
+  { immediate: true, flush: 'post' }
+);
 
 const siteNotificationStore = useSiteNotificationStore();
 const {
@@ -68,11 +91,11 @@ const call = createFetch({
   baseUrl: apiUrl,
   options: {
     beforeFetch: async ({ options }) => {
-      if (user?.authenticated) {
-        const token = user.data.accessToken;
-        // @ts-expect-error ignore headers type error
-        options.headers.Authorization = `Bearer ${token}`;
-      }
+      options.headers = {
+        ...options.headers,
+        'Accept-Language': route.matched.length ? pageLocale(route.path, preferredLocale.value) : locale.value,
+        ...(user.authenticated ? { Authorization: `Bearer ${user.data.accessToken}` } : {}),
+      };
       return { options };
     },
     updateDataOnError: true, // Needed to access the actual error message...
@@ -95,13 +118,24 @@ const call = createFetch({
           url
         );
       } else if (response && response.status === 401 && data?.detail?.id === 'INVALID_TOKEN') {
+        const sentAuthorization = new Headers(context.context.options.headers).get('Authorization');
+        const sessionAuthorization = user.authenticated ? `Bearer ${user.data.accessToken}` : null;
+        if (sentAuthorization !== sessionAuthorization) return context;
+
         // Remember current path, clear current user data, and ship them to the login screen!
-        if (user.authenticated) {
-          window.sessionStorage?.setItem(LOGIN_REDIRECT_KEY, route.fullPath);
+        if (!redirectingToLogin.value) {
+          redirectingToLogin.value = true;
+          try {
+            if (user.authenticated) {
+              window.sessionStorage?.setItem(LOGIN_REDIRECT_KEY, route.fullPath);
+            }
+            user.$reset();
+            useAppointmentStore().$reset();
+            await router.push('/login');
+          } finally {
+            redirectingToLogin.value = false;
+          }
         }
-        user.$reset();
-        useAppointmentStore().$reset();
-        await router.push('/login');
         return context;
       }
 
@@ -144,7 +178,10 @@ const routeNameUndefinedDueToAbortedNav = computed(() => !route.name && !user?.a
 // retrieve calendars and appointments after checking login and persisting user to db
 const getDbData = async () => {
   if (user?.authenticated) {
-    await Promise.all([user.profile(), calendarStore.fetch(true), appointmentStore.fetch(), scheduleStore.fetch(true)]);
+    await user.profile();
+    if (user.authenticated) {
+      await Promise.all([calendarStore.fetch(true), appointmentStore.fetch(), scheduleStore.fetch(true)]);
+    }
   }
 };
 
@@ -171,7 +208,7 @@ const onPageLoad = async () => {
     resolution: deviceRes,
     effective_resolution: effectiveDeviceRes,
     user_agent: navigator.userAgent,
-    locale: defaultLocale(), // needs to import defaultLocale from utils
+    locale: pageLocale(route.path, preferredLocale.value),
   }).json();
 
   const { data } = response;
@@ -199,6 +236,7 @@ provide(refreshKey, getDbData);
 onMounted(async () => {
   // Ensure we have a cookie available for POST/PUT/DELETEs
   await call('session-info').get();
+  sessionReady.value = true;
 
   if (usePosthog) {
     const REMOVED_PROPERTY = '<removed>';
@@ -336,7 +374,7 @@ onMounted(async () => {
         standalone: routeIsMaintenance,
       }"
     >
-      <router-view />
+      <router-view v-if="route.name !== 'confirmation' || confirmationReadyPath === route.path" />
     </main>
     <footer-bar />
   </template>
