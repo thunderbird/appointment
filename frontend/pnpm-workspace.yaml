@@ -4,15 +4,9 @@ allowBuilds:
   msw: true
   unrs-resolver: true
 overrides:
-  # Force a single Vue instance app-wide. @thunderbirdops/services-ui declares
-  # vue as a regular dependency (not a peerDependency), so without this pnpm
-  # installs a second copy; components with slots then break at runtime when
-  # a vnode created by one Vue instance is rendered by the other.
-  vue: 3.5.43
   postcss-selector-parser@<7.1.6: ^7.1.6
   glob@>=9.0.0 <14.0.2: ^14.0.2
-  # GHSA-9qc3-h48f-7h96, GHSA-786j-gfwp-vhm5: services-ui 2.0.1 pins vue-i18n
-  # and @intlify/core-base 11.4.9 exactly. Remove both when
-  # @thunderbirdops/services-ui >= 2.1.0 (it drops the exact pins).
-  vue-i18n@<11.4.27: ^11.4.27
-  '@intlify/core-base@<11.4.27': 11.4.27
+  # GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w: editorconfig (via @vue/test-utils >
+  # js-beautify) depends on minimatch ^9; no editorconfig release reachable from
+  # js-beautify uses minimatch >= 11.0.10. Remove when that chain moves to it.
+  editorconfig>minimatch: ^11.0.10

@@ -4,3 +4,7 @@ allowBuilds:
 
 overrides:
   basic-ftp@<6.2.1: ^6.2.1
+  # GHSA-c6wh-w8c3-cv3g, GHSA-c859-jr93-m5j4: google-gax 5.x (via browserstack-node-sdk >
+  # @google-cloud/*) depends on rimraf ^5 > glob ^10 > minimatch ^9, with no patched
+  # release on those lines. Remove when browserstack-node-sdk moves to google-gax >= 6.
+  rimraf@5>glob: ^14.0.6
