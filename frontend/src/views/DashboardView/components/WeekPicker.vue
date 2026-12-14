@@ -24,23 +24,19 @@ const { t } = useI18n();
 const dateInputRef = ref<HTMLInputElement>();
 
 // Computed values for accessibility
-// Access language setting to trigger recomputation when locale changes
 const currentWeekLabel = computed(() => {
-  void userStore.data.settings.language;
   const startDate = dj(props.activeDateRange.start).format('L');
   const endDate = dj(props.activeDateRange.end).format('L');
   return t('dateTime.selectWeek', { start: startDate, end: endDate });
 });
 
 const previousWeekLabel = computed(() => {
-  void userStore.data.settings.language;
   const prevStart = dj(props.activeDateRange.start).subtract(7, 'day').format('L');
   const prevEnd = dj(props.activeDateRange.start).subtract(1, 'day').format('L');
   return t('dateTime.previousWeek', { start: prevStart, end: prevEnd });
 });
 
 const nextWeekLabel = computed(() => {
-  void userStore.data.settings.language;
   const nextStart = dj(props.activeDateRange.end).add(1, 'day').format('L');
   const nextEnd = dj(props.activeDateRange.end).add(7, 'day').format('L');
   return t('dateTime.nextWeek', { start: nextStart, end: nextEnd });
@@ -48,7 +44,6 @@ const nextWeekLabel = computed(() => {
 
 // Week picker button display text
 const weekPickerButtonText = computed(() => {
-  void userStore.data.settings.language;
   return t('dateTime.weekRange', {
     start: dj(props.activeDateRange.start).format(t('dateTime.weekDate')),
     end: dj(props.activeDateRange.end).format(t('dateTime.weekDate')),

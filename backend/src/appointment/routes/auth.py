@@ -24,10 +24,10 @@ from ..database import repo, schemas
 from ..database.models import Subscriber, ExternalConnectionType
 from ..database.schemas import OIDCLogin
 from ..defines import AuthScheme, REDIS_USER_SESSION_PROFILE_KEY
-
 from ..dependencies.database import get_db, get_shared_redis
 from ..dependencies.auth import (
     get_subscriber,
+    sync_subscriber_locale,
     get_admin_subscriber,
     get_accounts_client,
     get_bearer_token,
@@ -335,6 +335,7 @@ def waffle_flags(
 
 @router.get('/me', response_model=schemas.SubscriberMeOut)
 def me(
+    request: Request,
     db: Session = Depends(get_db),
     subscriber: Subscriber = Depends(get_subscriber),
 ):
@@ -355,6 +356,7 @@ def me(
         schedule_slugs=schedule_slugs_by_subscriber(db, subscriber),
         unique_hash=hash,
         language=subscriber.language,
+        preferred_locale=getattr(request.state, 'preferred_locale', None),
         colour_scheme=subscriber.colour_scheme,
         start_of_week=subscriber.start_of_week,
     )
@@ -372,6 +374,7 @@ def permission_check(subscriber: Subscriber = Depends(get_admin_subscriber)):
 @router.post('/oidc/token')
 def oidc_token(
     data: OIDCLogin,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """OIDC Token
@@ -447,4 +450,5 @@ def oidc_token(
         )
         repo.external_connection.create(db, external_connection_schema)
 
+    sync_subscriber_locale(db, subscriber, request, token_data.get('locale'), preference_known='locale' in token_data)
     return JSONResponse(True)
