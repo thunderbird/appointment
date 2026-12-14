@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,22 +7,22 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/site.webmanifest" />
 
-    <title>Appointment – Thunderbird</title>
+    <title>%APP_HTML_pageTitle%</title>
     <meta
       name="description"
-      content="Plan less. Do more. Thunderbird Appointment makes it easy to find a time to meet. So you can ditch the admin and streamline your day."
+      content="%APP_HTML_pageDescription%"
     />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Appointment – Thunderbird" />
-    <meta property="og:title" content="Appointment – Thunderbird" />
+    <meta property="og:site_name" content="%APP_HTML_pageTitle%" />
+    <meta property="og:title" content="%APP_HTML_pageTitle%" />
     <meta
       property="og:description"
-      content="Plan less. Do more. Thunderbird Appointment makes it easy to find a time to meet. So you can ditch the admin and streamline your day."
+      content="%APP_HTML_pageDescription%"
     />
     <meta property="og:image" content="https://appointment.tb.pro/appointment-hero.png" />
-    <meta property="og:image:alt" content="Thunderbird Appointment" />
+    <meta property="og:image:alt" content="%APP_HTML_title%" />
 
     <script>
       // Load initial theme from the user's stored override (if any) or their
@@ -37,7 +37,7 @@
   <body>
     <noscript>
       <strong>
-        We're sorry but this application doesn't work properly without JavaScript enabled. Please enable it to continue.
+        %APP_HTML_javascriptRequired%
       </strong>
     </noscript>
     <div id="app"></div>

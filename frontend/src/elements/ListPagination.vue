@@ -55,7 +55,13 @@ const showLastEllipsis = (p: number) =>
 
 <template>
   <nav class="pagination">
-    <button @click="prev" :disabled="isFirstPage" class="btn-back" :class="{ disabled: isFirstPage }">
+    <button
+      @click="prev"
+      :disabled="isFirstPage"
+      class="btn-back"
+      :aria-label="$t('label.goBack')"
+      :class="{ disabled: isFirstPage }"
+    >
       <ph-caret-left :size="20" />
     </button>
     <div v-for="(p, i) in pageCount" :key="i" v-show="showPageItem(p)">
@@ -70,7 +76,13 @@ const showLastEllipsis = (p: number) =>
       </button>
       <div v-show="showLastEllipsis(p)">&hellip;</div>
     </div>
-    <button @click="next" :disabled="isLastPage" class="btn-forward" :class="{ disabled: isLastPage }">
+    <button
+      @click="next"
+      :disabled="isLastPage"
+      class="btn-forward"
+      :aria-label="$t('label.goForward')"
+      :class="{ disabled: isLastPage }"
+    >
       <ph-caret-right :size="20" />
     </button>
   </nav>

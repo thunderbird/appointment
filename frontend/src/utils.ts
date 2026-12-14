@@ -277,7 +277,7 @@ export const sleep = async (timeMs: number) =>
  * @param perPage
  * @param pageError
  */
-export const staggerRetrieve = async (requestFn: any, perPage: number, pageError?: Ref<Alert>) => {
+export const staggerRetrieve = async (requestFn: any, perPage: number, pageError: Ref<Alert>, t: i18nType) => {
   // Load the first page to get the total amount of pages
   const response: ListResponse = await requestFn({
     page: 1,
@@ -287,8 +287,8 @@ export const staggerRetrieve = async (requestFn: any, perPage: number, pageError
 
   if (!data.value?.page_meta) {
     pageError.value = {
-      title: 'Remote request error',
-      details: 'There was a problem loading the list. Please try again.',
+      title: t('error.remoteRequest'),
+      details: t('error.remoteRequestList'),
     };
     return null;
   }
@@ -319,8 +319,8 @@ export const staggerRetrieve = async (requestFn: any, perPage: number, pageError
     // We don't have page info in this context, so just display a generic error...
     if (!_data.value?.items) {
       pageError.value = {
-        title: 'Remote request error',
-        details: 'There was a problem loading some items. Please refresh and try again.',
+        title: t('error.remoteRequest'),
+        details: t('error.remoteRequestItems'),
       };
       return;
     }

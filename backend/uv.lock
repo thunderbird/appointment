@@ -91,7 +91,6 @@ dependencies = [
     { name = "itsdangerous" },
     { name = "jinja2" },
     { name = "kombu" },
-    { name = "markdown" },
     { name = "markupsafe" },
     { name = "nh3" },
     { name = "oauthlib" },
@@ -162,7 +161,6 @@ requires-dist = [
     { name = "itsdangerous", specifier = "==2.*" },
     { name = "jinja2", specifier = "==3.*" },
     { name = "kombu", specifier = "<5.7" },
-    { name = "markdown", specifier = "==3.8.1" },
     { name = "markupsafe", specifier = "==2.*" },
     { name = "nh3", specifier = "==0.*" },
     { name = "oauthlib", specifier = "==4.*" },
@@ -1296,15 +1294,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/05/7f/0b891a82379ffd96d2d8cc6d435fb1055cdaed52829287f81d2a43fd71cb/mako-1.4.2.tar.gz", hash = "sha256:7227a060ee3af55a493af61d73d6beef13044b81dba9586736c13945f09464ce", size = 412231, upload-time = "2026-09-22T20:40:55.06Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f0/bb/0e4c30a18858adebc75496ea8a8c3fb65cbf4b36ea1c5028ed8a0a5fa196/mako-1.4.2-py3-none-any.whl", hash = "sha256:e70a2a4308952b33a21208bfd6725da79fae5a8c224578f8cfdeb60e5ace03df", size = 80163, upload-time = "2026-09-22T20:40:56.423Z" },
-]
-
-[[package]]
-name = "markdown"
-version = "3.8.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/db/7c/0738e5ff0adccd0b4e02c66d0446c03a3c557e02bb49b7c263d7ab56c57d/markdown-3.8.1.tar.gz", hash = "sha256:a2e2f01cead4828ee74ecca9623045f62216aef2212a7685d6eb9163f590b8c1", size = 361280, upload-time = "2025-06-18T14:50:49.618Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/50/34/3d1ff0cb4843a33817d06800e9383a2b2a2df4d508e37f53a40e829905d9/markdown-3.8.1-py3-none-any.whl", hash = "sha256:46cc0c0f1e5211ab2e9d453582f0b28a1bfaf058a9f7d5c50386b99b588d8811", size = 106642, upload-time = "2025-06-18T14:50:48.52Z" },
 ]
 
 [[package]]

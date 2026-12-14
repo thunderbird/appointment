@@ -52,8 +52,7 @@ const toggleDetails = () => {
     <template #cta>
       <span class="controls">
         <span v-if="hasDetails" @click="toggleDetails" class="btn-toggle">
-          <span v-if="open">Show less</span>
-          <span v-if="!open">Show more</span>
+          {{ open ? t('label.showLess') : t('label.showMore') }}
         </span>
         <span v-if="canClose" class="btn-close" @click="emit('close')" :title="t('label.close')">
           <ph-x />
