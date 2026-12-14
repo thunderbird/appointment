@@ -154,11 +154,11 @@ test.describe('book an appointment', () => {
     // retrying wait for the new booking itself.
     await page.waitForTimeout(TIMEOUT_10_SECONDS);
 
-    // Sign back in on the same platform, then align Appointment's timezone with
-    // the public booking page so the bookings list renders the same wall-clock
-    // time used to identify the selected slot.
+    // Sign back in on the same platform. The bookings list renders in the host's
+    // profile timezone, so verifyEventCreated converts the selected slot from the
+    // public booking page's timezone before searching for it.
     await navigateToAppointmentAndSignIn(page, projectName);
-    await setDefaultUserSettingsLocalStore(page, selectedSlotTimeZone);
-    await dashboardPage.verifyEventCreated(selectedSlot);
+    await setDefaultUserSettingsLocalStore(page);
+    await dashboardPage.verifyEventCreated(selectedSlot, selectedSlotTimeZone);
   });
 });
