@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { inject, computed, toRefs } from 'vue';
-import { useI18n } from 'vue-i18n';
 import { timeFormat } from '@/utils';
 import { CalendarEvent } from '@/models';
 
 // icons
-import { PhCalendarBlank, PhClock, PhUsers } from '@phosphor-icons/vue';
+import { PhCalendarBlank, PhClock } from '@phosphor-icons/vue';
 import { dayjsKey } from '@/keys';
 
 // component constants
-const { t } = useI18n();
 const dj = inject(dayjsKey);
 
 // component properties
@@ -42,6 +40,7 @@ const eventDateTime = computed(() => {
     :class="{
       'position-left': position === 'left',
       'position-top': position === 'top',
+      'remote-event-popup': event?.customData?.remote,
     }"
   >
     <div
@@ -61,10 +60,6 @@ const eventDateTime = computed(() => {
       <div class="event-detail">
         <ph-calendar-blank class="detail-icon" />
         {{ event?.customData?.calendar_title }}
-      </div>
-      <div v-if="event?.customData?.attendee" class="event-detail">
-        <ph-users class="detail-icon" />
-        {{ t('label.guest', { count: 1 }) }}
       </div>
     </div>
   </div>
@@ -89,6 +84,16 @@ const eventDateTime = computed(() => {
 
   &.position-top {
     transform: translateX(-50%) translateY(-100%);
+  }
+
+  &.remote-event-popup {
+    .event-title {
+      color: var(--colour-ti-base);
+    }
+
+    .detail-icon {
+      color: var(--colour-ti-secondary);
+    }
   }
 }
 
