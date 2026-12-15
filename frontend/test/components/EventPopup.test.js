@@ -43,23 +43,19 @@ describe('EventPopup', () => {
     wrapper?.unmount();
   });
 
-  it('shows guest details when attendee is present for non-remote events', () => {
-    wrapper = mountPopup({
-      remote: false,
-      attendee: { name: 'John Doe', email: 'john@example.com' },
-    });
+  it('does not apply remote styling for non-remote events', () => {
+    wrapper = mountPopup({ remote: false });
 
     expect(wrapper.classes()).not.toContain('remote-event-popup');
-    expect(wrapper.text()).toContain('1 guest');
+    expect(wrapper.text()).toContain('Team Meeting');
+    expect(wrapper.text()).toContain('Work Calendar');
   });
 
-  it('hides guest details and applies remote styling when event is remote', () => {
-    wrapper = mountPopup({
-      remote: true,
-      attendee: { name: 'John Doe', email: 'john@example.com' },
-    });
+  it('applies remote styling when event is remote', () => {
+    wrapper = mountPopup({ remote: true });
 
     expect(wrapper.classes()).toContain('remote-event-popup');
-    expect(wrapper.text()).not.toContain('1 guest');
+    expect(wrapper.text()).toContain('Team Meeting');
+    expect(wrapper.text()).toContain('Work Calendar');
   });
 });

@@ -788,12 +788,11 @@ onMounted(() => {
   border-left-color: var(--colour-surface-border-intense);
   background-color: var(--colour-surface-subtle);
   background-image: none;
-  color: var(--colour-ti-secondary);
   cursor: default;
   z-index: 4;
 
   &.dark {
-    border-left-color: var(--colour-surface-border-intense);
+    /* Override .event-item.dark (2-class specificity) background-color */
     background-color: var(--colour-surface-subtle);
   }
 }
