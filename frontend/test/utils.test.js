@@ -178,12 +178,13 @@ describe('splitEventIntoDaySegments', () => {
   });
 
   it('returns empty array for invalid or non-chronological events', () => {
-    expect(splitEventIntoDaySegments({ start: 'invalid', end: 'invalid' }, dayBoundaries, dayjs)).toEqual([]);
+    expect(splitEventIntoDaySegments({ start: 'invalid', end: 'invalid' }, dayBoundaries, dayjs, tz)).toEqual([]);
     expect(
       splitEventIntoDaySegments(
         { start: '2026-11-17T12:00:00Z', end: '2026-11-17T10:00:00Z' },
         dayBoundaries,
-        dayjs
+        dayjs,
+        tz
       )
     ).toEqual([]);
   });

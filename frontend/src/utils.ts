@@ -417,14 +417,11 @@ export type DayBoundary = {
  * Pre-computes [start, end) Dayjs boundaries for each day in a week,
  * avoiding repeated timezone boundary parsing when splitting multiple events.
  */
-export const getWeekDayBoundaries = (weekdays: Dayjs[], dj: typeof dayjs, tz?: string): DayBoundary[] =>
+export const getWeekDayBoundaries = (weekdays: Dayjs[], dj: typeof dayjs, tz: string): DayBoundary[] =>
   weekdays.map((day) => ({
-    start: tz ? dj.tz(day.format('YYYY-MM-DD'), tz) : day.startOf('day'),
-    end: tz ? dj.tz(day.add(1, 'day').format('YYYY-MM-DD'), tz) : day.add(1, 'day').startOf('day'),
+    start: dj.tz(day.format('YYYY-MM-DD'), tz),
+    end: dj.tz(day.add(1, 'day').format('YYYY-MM-DD'), tz),
   }));
-
-const toZonedDayjs = (value: string | Dayjs, dj: typeof dayjs, tz?: string): Dayjs =>
-  tz ? dj(value).tz(tz) : dj(value);
 
 /**
  * Splits a calendar event across pre-computed day boundaries.
@@ -435,10 +432,10 @@ export const splitEventIntoDaySegments = <T extends { start: string | Dayjs; end
   event: T,
   dayBoundaries: DayBoundary[],
   dj: typeof dayjs,
-  tz?: string
+  tz: string
 ): Array<T & { start: string; end: string; originalStart: string; originalEnd: string }> => {
-  const start = toZonedDayjs(event.start, dj, tz);
-  const end = toZonedDayjs(event.end, dj, tz);
+  const start = dj(event.start).tz(tz);
+  const end = dj(event.end).tz(tz);
   const startMs = start.valueOf();
   const endMs = end.valueOf();
 

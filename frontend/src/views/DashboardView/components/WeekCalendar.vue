@@ -375,7 +375,7 @@ const eventLanes = computed(() => {
   const remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const minDuration = ((MIN_EVENT_HEIGHT_REM * remPx) / ROW_HEIGHT_PX) * 60 * 60 * 1000;
 
-  const resultMap = new Map();
+  const resultMap = new Map<(typeof events)[number], ReturnType<typeof assignEventLanes>[number]>();
   const eventsByColumn = new Map<number, typeof events>();
 
   for (const e of events) {
