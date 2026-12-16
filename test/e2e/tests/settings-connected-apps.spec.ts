@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { registerMobileTeardown, test } from '../utils/browserstack-test';
 import { SettingsPage } from '../pages/settings-page';
 import { ensureWeAreSignedIn, getTestPlatform, mobileSignInAndSetup } from '../utils/utils';
 
@@ -51,13 +52,7 @@ test.describe('connected applications settings', {
     PLAYWRIGHT_TAG_PROD_MOBILE_NIGHTLY,
   ],
 }, () => {
-  test.afterEach(async ({ page }, testInfo) => {
-    // Close mobile pages so they do not remain open as tabs on BrowserStack.
-    // Desktop fixtures manage their own page lifetime.
-    if (getTestPlatform(testInfo.project.name) !== 'desktop') {
-      await page.close();
-    }
-  });
+  registerMobileTeardown();
 
   test('verify connected applications settings', async ({ page }, testInfo) => {
     const projectName = testInfo.project.name;
@@ -136,15 +131,4 @@ test.describe('connected applications settings', {
     });
   });
 
-  test.afterAll(async ({ browser }, testInfo) => {
-    const projectName = testInfo.project.name;
-    const testPlatform = getTestPlatform(projectName);
-    const isLocalMobileView = projectName.toLowerCase().includes('view');
-
-    // Close BrowserStack real-device sessions after this spec. Closing the
-    // browser for the local `*-View` project breaks later emulated-mobile tests.
-    if (testPlatform !== 'desktop' && !isLocalMobileView) {
-      await browser.close();
-    }
-  });
 });
