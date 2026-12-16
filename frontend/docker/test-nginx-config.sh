@@ -23,17 +23,30 @@
 # and headers, not the real bundle.
 #
 # Usage: frontend/docker/test-nginx-config.sh
-# Env:   NGINX_IMAGE (default docker.io/library/nginx:stable), PORT (default 18150)
+# Env:   NGINX_IMAGE (default: last FROM in deploy.dockerfile), PORT (default 18150)
 
 set -euo pipefail
 
-NGINX_IMAGE="${NGINX_IMAGE:-docker.io/library/nginx:stable}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+DOCKERFILE="${SCRIPT_DIR}/../deploy.dockerfile"
+
+if [[ -z "${NGINX_IMAGE:-}" ]]; then
+  NGINX_IMAGE="$(awk '{ sub(/\r$/, ""); cont = prev; prev = /\\$/ } cont { next }
+    toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { img = $i; break } }
+    END { print img }' "$DOCKERFILE")"
+  [[ -n "$NGINX_IMAGE" ]] || { echo "FATAL: no FROM image in $DOCKERFILE"; exit 1; }
+  REGISTRY="${NGINX_IMAGE%%/*}"
+  if [[ "$NGINX_IMAGE" != */* ]]; then
+    NGINX_IMAGE="docker.io/library/${NGINX_IMAGE}"
+  elif [[ "$REGISTRY" != *.* && "$REGISTRY" != *:* && "$REGISTRY" != localhost ]]; then
+    NGINX_IMAGE="docker.io/${NGINX_IMAGE}"
+  fi
+fi
 PORT="${PORT:-18150}"
 NAME="appt-nginx-conftest-$$"
 
 if command -v podman >/dev/null 2>&1; then ENGINE=podman; else ENGINE=docker; fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONF_SRC="${SCRIPT_DIR}/etc/nginx/conf.d/appointments.conf"
 [ -f "$CONF_SRC" ] || { echo "FATAL: conf not found at $CONF_SRC"; exit 1; }
 
@@ -84,6 +97,9 @@ printf 'https://example.invalid/\n' > "$TMP/html/sitemap.txt"
   -v "$TMP/conf:/etc/nginx/conf.d:z" \
   -v "$TMP/html:/usr/share/nginx/html:ro,z" \
   "$NGINX_IMAGE" >/dev/null
+
+echo "== image: $NGINX_IMAGE =="
+"$ENGINE" exec "$NAME" nginx -v
 
 echo "== nginx -t =="
 "$ENGINE" exec "$NAME" nginx -t

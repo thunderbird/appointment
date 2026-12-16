@@ -1,4 +1,4 @@
-FROM nginx:stable
+FROM docker.io/library/nginx:1.30
 
 # Copy over files
 COPY . /build/frontend
@@ -28,7 +28,7 @@ RUN cd /build/frontend && pnpm run build
 RUN rm /etc/nginx/conf.d/default.conf
 COPY docker/etc/nginx/conf.d/appointments.conf /etc/nginx/conf.d/default.conf
 
-# Runtime config generator: nginx:stable runs /docker-entrypoint.d/*.sh at startup,
+# Runtime config generator: the nginx image runs /docker-entrypoint.d/*.sh at startup,
 # writing an env-specific /usr/share/nginx/html/config.js from APP_* env vars.
 COPY docker/docker-entrypoint.d/40-appointment-config.sh /docker-entrypoint.d/40-appointment-config.sh
 RUN chmod +x /docker-entrypoint.d/40-appointment-config.sh
