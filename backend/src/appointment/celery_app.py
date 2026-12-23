@@ -47,6 +47,8 @@ def create_celery_app() -> Celery:
     zoom_token_ttl = float(os.getenv('ZOOM_TOKEN_TTL_IN_SECONDS', SEVEN_DAYS_IN_SECONDS))
     zoom_token_renew_interval = zoom_token_ttl - ONE_DAY_IN_SECONDS
 
+    lost_access_sweep_interval = float(os.getenv('LOST_ACCESS_SWEEP_INTERVAL_IN_SECONDS', ONE_DAY_IN_SECONDS))
+
     app = Celery('appointment')
 
     app.config_from_object(
@@ -75,6 +77,10 @@ def create_celery_app() -> Celery:
                 'refresh-zoom-tokens': {
                     'task': 'appointment.tasks.zoom.refresh_zoom_tokens',
                     'schedule': zoom_token_renew_interval,
+                },
+                'sweep-lost-access': {
+                    'task': 'appointment.tasks.access.sweep_lost_access',
+                    'schedule': lost_access_sweep_interval,
                 },
             },
         }

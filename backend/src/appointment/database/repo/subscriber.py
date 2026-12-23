@@ -7,6 +7,7 @@ import datetime
 import secrets
 import os
 
+from sqlalchemy import select, update as sql_update
 from sqlalchemy.orm import Session
 from .. import models, schemas
 from ... import utils
@@ -104,6 +105,60 @@ def mark_access_lost(db: Session, subscriber: models.Subscriber):
     db.add(subscriber)
     db.commit()
     return subscriber
+
+
+def mark_access_lost_by_oidc_ids(db: Session, oidc_ids: list[str]) -> int:
+    """Given a list of OIDC user IDs, mark them as having lost access.
+    Ids we don't know, and subscribers who are already marked, are skipped.
+    Returns how many were newly marked."""
+    if not oidc_ids:
+        return 0
+
+    owner_ids = (
+        select(models.ExternalConnections.owner_id)
+        .where(models.ExternalConnections.type == models.ExternalConnectionType.oidc)
+        .where(models.ExternalConnections.type_id.in_(oidc_ids))
+    )
+    result = db.execute(
+        sql_update(models.Subscriber)
+        .where(models.Subscriber.time_access_lost.is_(None))
+        .where(models.Subscriber.id.in_(owner_ids))
+        .values(time_access_lost=datetime.datetime.now(datetime.UTC))
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return result.rowcount
+
+
+def lost_access_by_oidc_id(db: Session) -> dict[str, datetime.datetime]:
+    """Snapshot the access losses that a sweep can safely clear."""
+    return dict(
+        db.execute(
+            select(models.ExternalConnections.type_id, models.Subscriber.time_access_lost)
+            .join(models.Subscriber, models.Subscriber.id == models.ExternalConnections.owner_id)
+            .where(models.ExternalConnections.type == models.ExternalConnectionType.oidc)
+            .where(models.ExternalConnections.type_id.is_not(None))
+            .where(models.Subscriber.time_access_lost.is_not(None))
+        ).all()
+    )
+
+
+def restore_access_if_unchanged(db: Session, oidc_id: str, lost_at: datetime.datetime) -> int:
+    """Leave a newer loss of access intact if it occurred during the sweep."""
+    owner_ids = (
+        select(models.ExternalConnections.owner_id)
+        .where(models.ExternalConnections.type == models.ExternalConnectionType.oidc)
+        .where(models.ExternalConnections.type_id == oidc_id)
+    )
+    result = db.execute(
+        sql_update(models.Subscriber)
+        .where(models.Subscriber.id.in_(owner_ids))
+        .where(models.Subscriber.time_access_lost == lost_at)
+        .values(time_access_lost=None)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return result.rowcount
 
 
 def mark_access_restored(db: Session, subscriber: models.Subscriber):
