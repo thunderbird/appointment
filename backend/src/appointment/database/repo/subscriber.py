@@ -96,6 +96,26 @@ def disable(db: Session, subscriber: models.Subscriber):
     return subscriber
 
 
+def mark_access_lost(db: Session, subscriber: models.Subscriber):
+    """Remember the time user becomes deactivated or unsubscribed."""
+    if subscriber.has_lost_access:
+        return subscriber
+    subscriber.time_access_lost = datetime.datetime.now(datetime.UTC)
+    db.add(subscriber)
+    db.commit()
+    return subscriber
+
+
+def mark_access_restored(db: Session, subscriber: models.Subscriber):
+    """The subscriber may use the service again."""
+    if not subscriber.has_lost_access:
+        return subscriber
+    subscriber.time_access_lost = None
+    db.add(subscriber)
+    db.commit()
+    return subscriber
+
+
 def enable(db: Session, subscriber: models.Subscriber):
     """Enable a given subscriber"""
     # mark subscriber deleted = disable them

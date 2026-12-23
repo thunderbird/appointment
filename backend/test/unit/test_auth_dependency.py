@@ -326,6 +326,38 @@ class TestAuthDependency:
         assert ex.value.detail['id'] == 'SUBSCRIPTION_REQUIRED'
         redis_mock.set.assert_not_called()
 
+        # Their public booking pages go offline until they're let back in
+        with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as introspect_token_mock:
+            with with_db() as db:
+                assert repo.subscriber.get(db, subscriber.id).has_lost_access
+
+                introspect_token_mock.return_value = {'sub': oidc_id, 'is_subscribed': True}
+                get_user_from_oidc_token_introspection(db, access_token, redis_mock)
+                assert not repo.subscriber.get(db, subscriber.id).has_lost_access
+
+    def test_cached_subscription_cannot_undo_sweep(
+        self, with_db, with_l10n, make_pro_subscriber, make_external_connections
+    ):
+        oidc_id = uuid.uuid4().hex
+        token = uuid.uuid4().hex
+        subscriber = make_pro_subscriber()
+        make_external_connections(subscriber_id=subscriber.id, type_id=oidc_id, type=ExternalConnectionType.oidc)
+        redis = mock.MagicMock()
+        redis.get.return_value = None
+        subscribed = {'sub': oidc_id, 'is_subscribed': True}
+
+        with patch.object(OIDCClient, 'introspect_token', side_effect=[subscribed, None, subscribed]), with_db() as db:
+            get_user_from_oidc_token_introspection(db, token, redis)
+            redis.get.return_value = redis.set.call_args.kwargs['value']
+            repo.subscriber.mark_access_lost_by_oidc_ids(db, [oidc_id])
+
+            with pytest.raises(InvalidTokenException):
+                get_user_from_oidc_token_introspection(db, token, redis)
+            assert repo.subscriber.get(db, subscriber.id).has_lost_access
+
+            restored = get_user_from_oidc_token_introspection(db, token, redis)
+            assert not restored.has_lost_access
+
     def test_get_subscriber_handles_depends_object_for_redis(
         self, with_db, with_l10n, make_pro_subscriber, make_external_connections, monkeypatch
     ):

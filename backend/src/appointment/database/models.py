@@ -179,6 +179,9 @@ class Subscriber(HasSoftDelete, Base):
 
     ftue_level = Column(Integer, nullable=False, default=0, index=True)
 
+    # Set when keycloak tells us the user is deactivated or unsubsubscribed. Cleared the next time they are let in.
+    time_access_lost = Column(DateTime, nullable=True)
+
     calendars = relationship('Calendar', cascade='all,delete', back_populates='owner')
     slots = relationship('Slot', cascade='all,delete', back_populates='subscriber')
     external_connections = relationship('ExternalConnections', cascade='all,delete', back_populates='owner')
@@ -192,6 +195,11 @@ class Subscriber(HasSoftDelete, Base):
             return next(filter(lambda ec: ec.type == type and ec.type_id == type_id, self.external_connections), None)
 
         return next(filter(lambda ec: ec.type == type, self.external_connections), None)
+
+    @property
+    def has_lost_access(self):
+        """True while the subscriber is inactive or unsubscribed."""
+        return self.time_access_lost is not None
 
     @property
     def preferred_email(self):

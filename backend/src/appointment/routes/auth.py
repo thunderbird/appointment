@@ -389,10 +389,14 @@ def oidc_token(
     if not token_data:
         raise HTTPException(status_code=403, detail=l10n('invalid-credentials'))
 
+    oidc_id = token_data.get('sub')
+
     if not is_subscribed(token_data):
+        known_subscriber = repo.external_connection.get_subscriber_by_oidc_id(db, oidc_id)
+        if known_subscriber:
+            repo.subscriber.mark_access_lost(db, known_subscriber)
         raise validation.SubscriptionRequiredException()
 
-    oidc_id = token_data.get('sub')
     name = token_data.get('name')
 
     # Per OIDC Core 1.0 §5.1, the standard `email` claim is the authoritative email
@@ -452,6 +456,8 @@ def oidc_token(
             token='',  # We don't need token data here
         )
         repo.external_connection.create(db, external_connection_schema)
+
+    repo.subscriber.mark_access_restored(db, subscriber)
 
     sync_subscriber_locale(db, subscriber, request, token_data.get('locale'), preference_known='locale' in token_data)
     return JSONResponse(True)
