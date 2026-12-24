@@ -12,13 +12,17 @@ from sqlalchemy.orm import Session
 from starlette_context import context
 
 from ..controller.apis.accounts_client import AccountsClient
-from ..controller.apis.oidc_client import OIDCClient
+from ..controller.apis.oidc_client import OIDCClient, is_subscribed
 from ..database import repo, models
 from ..defines import AuthScheme, REDIS_OIDC_TOKEN_KEY
 from ..middleware.l10n import L10n, get_fluent, match_locale
 from ..dependencies.database import get_db, get_redis
 from ..exceptions import validation
-from ..exceptions.validation import InvalidTokenException, InvalidPermissionLevelException
+from ..exceptions.validation import (
+    InvalidTokenException,
+    InvalidPermissionLevelException,
+    SubscriptionRequiredException,
+)
 from ..utils import encrypt, decrypt, get_expiry_time_with_grace_period
 
 
@@ -77,20 +81,27 @@ def get_user_from_oidc_token_introspection(db, token: str, redis_instance, reque
         if encrypted_token_data:
             token_data = json.loads(decrypt(encrypted_token_data))
 
-    # If redis isn't setup, or we don't have any cached token data then do the introspection
-    if not token_data:
-        oidc_client = OIDCClient()
-        token_data = oidc_client.introspect_token(token)
-    else:
-        cache_hit = True
+    if token_data:
+        subscriber = repo.external_connection.get_subscriber_by_oidc_id(db, token_data.get('sub'))
+        cache_hit = subscriber is not None and not subscriber.has_lost_access
 
-    # Still nothing? Error out.
-    if not token_data:
-        raise InvalidTokenException()
+    if not cache_hit:
+        token_data = OIDCClient().introspect_token(token)
+        if not token_data:
+            raise InvalidTokenException()
+        subscriber = repo.external_connection.get_subscriber_by_oidc_id(db, token_data.get('sub'))
 
-    subscriber = repo.external_connection.get_subscriber_by_oidc_id(db, token_data.get('sub'))
+    # This is raised before the cache write below, so a refused token is never cached.
+    if not is_subscribed(token_data):
+        if subscriber:
+            repo.subscriber.mark_access_lost(db, subscriber)
+        raise SubscriptionRequiredException()
+
     if not subscriber:
         raise InvalidTokenException()
+
+    if not cache_hit:
+        repo.subscriber.mark_access_restored(db, subscriber)
 
     if redis_instance and not cache_hit:
         # If the token expires in less time than the default expiry time, use that.
@@ -253,7 +264,13 @@ def get_subscriber_from_signed_url(
     if not subscriber:
         raise validation.InvalidLinkException
 
+    require_public_access(subscriber)
     return subscriber
+
+
+def require_public_access(subscriber: models.Subscriber):
+    if subscriber.has_lost_access:
+        raise validation.ScheduleNotActive()
 
 
 def get_subscriber_from_schedule_or_signed_url(
@@ -268,6 +285,7 @@ def get_subscriber_from_schedule_or_signed_url(
     if not subscriber:
         raise validation.InvalidLinkException
 
+    require_public_access(subscriber)
     return subscriber
 
 

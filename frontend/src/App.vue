@@ -28,6 +28,7 @@ import { createAppointmentStore, useAppointmentStore } from '@/stores/appointmen
 import { createScheduleStore } from '@/stores/schedule-store';
 import { userManager } from '@/composables/oidcUserManager';
 import { isOidcAuth } from '@/composables/authSchemes';
+import { SUBSCRIPTION_REQUIRED, getSubscribeUrl } from '@/composables/subscriptionRequired';
 import NavBarMobile from './components/NavBarMobile.vue';
 
 // component constants
@@ -137,6 +138,23 @@ const call = createFetch({
           } finally {
             redirectingToLogin.value = false;
           }
+        }
+        return context;
+      } else if (response && response.status === 403 && data?.detail?.id === SUBSCRIPTION_REQUIRED) {
+        // They're signed in, but deactivated or unsubscribed
+        // Drop the local session, so coming back starts a new sign-in and picks up a token with their current access.
+        user.$reset();
+        useAppointmentStore().$reset();
+        if (isOidcAuth) {
+          await userManager.removeUser();
+        }
+
+        // Accounts is where they can fix it. Without a url to send them to, the public home page is all we have.
+        const subscribeUrl = getSubscribeUrl();
+        if (subscribeUrl) {
+          window.location.assign(subscribeUrl);
+        } else {
+          await router.push('/');
         }
         return context;
       }

@@ -7,6 +7,11 @@ from requests import Response, RequestException, get
 from appointment.utils import get_expiry_time_with_grace_period
 
 
+def is_subscribed(token_data: dict | None) -> bool:
+    """Return true if user is active and subscribed."""
+    return bool(token_data) and token_data.get('is_subscribed') is True
+
+
 class OIDCClient:
     client: OAuth2Session
 

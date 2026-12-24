@@ -762,6 +762,58 @@ class TestOIDCToken:
             data = response.json()
             assert 'not valid' in data['detail']
 
+    @pytest.mark.parametrize('claims', [{'is_subscribed': False}, {}])
+    def test_oidc_token_requires_subscription(self, with_db, with_client, faker, claims):
+        """Test that a valid token without the is_subscribed claim is refused, and no subscriber is created"""
+        os.environ['AUTH_SCHEME'] = 'oidc'
+
+        email = faker.email()
+
+        with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
+            mock_introspect.return_value = {'sub': 'unsubscribed-oidc-id', 'email': email, **claims}
+
+            response = with_client.post(
+                '/oidc/token', json={'access_token': 'valid_token', 'timezone': 'America/Vancouver'}
+            )
+
+            assert response.status_code == 403, response.text
+            assert response.json()['detail']['id'] == 'SUBSCRIPTION_REQUIRED'
+
+            with with_db() as db:
+                assert repo.subscriber.get_by_email(db, email) is None
+                assert repo.external_connection.get_subscriber_by_oidc_id(db, 'unsubscribed-oidc-id') is None
+
+    def test_oidc_token_refusal_takes_public_booking_offline_until_access_returns(
+        self, with_db, with_client, make_pro_subscriber, make_external_connections
+    ):
+        """A known subscriber who comes back without a subscription is remembered as such,
+        and letting them in again forgets it."""
+        os.environ['AUTH_SCHEME'] = 'oidc'
+
+        subscriber = make_pro_subscriber()
+        oidc_id = 'lapsed-oidc-id'
+        make_external_connections(
+            subscriber_id=subscriber.id, type=models.ExternalConnectionType.oidc, type_id=oidc_id, name=subscriber.email
+        )
+        token_data = {'sub': oidc_id, 'email': subscriber.email, 'name': subscriber.name}
+        login = {'access_token': 'valid_token', 'timezone': 'America/Vancouver'}
+
+        with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
+            mock_introspect.return_value = {**token_data, 'is_subscribed': False}
+            response = with_client.post('/oidc/token', json=login)
+            assert response.status_code == 403, response.text
+            assert response.json()['detail']['id'] == 'SUBSCRIPTION_REQUIRED'
+
+            with with_db() as db:
+                assert repo.subscriber.get(db, subscriber.id).has_lost_access
+
+            mock_introspect.return_value = {**token_data, 'is_subscribed': True}
+            response = with_client.post('/oidc/token', json=login)
+            assert response.status_code == 200, response.text
+
+            with with_db() as db:
+                assert not repo.subscriber.get(db, subscriber.id).has_lost_access
+
     def test_oidc_token_existing_subscriber(self, with_db, with_client, make_pro_subscriber, make_external_connections):
         """Test successful login for existing subscriber with OIDC connection"""
         os.environ['AUTH_SCHEME'] = 'oidc'
@@ -778,6 +830,7 @@ class TestOIDCToken:
         with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
             mock_introspect.return_value = {
                 'sub': oidc_id,
+                'is_subscribed': True,
                 'email': subscriber.username,
                 'preferred_username': subscriber.username,
                 'username': subscriber.username,
@@ -809,6 +862,7 @@ class TestOIDCToken:
         with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
             mock_introspect.return_value = {
                 'sub': oidc_id,
+                'is_subscribed': True,
                 'email': subscriber.email,
                 'preferred_username': subscriber.email,  # preferred_username is the thundermail address
                 'name': subscriber.name,
@@ -835,7 +889,13 @@ class TestOIDCToken:
     ):
         monkeypatch.setenv('AUTH_SCHEME', 'oidc')
         email = faker.email()
-        claims = {'sub': 'oidc-locale', 'email': email, 'name': 'Locale test', 'locale': 'ja-JP'}
+        claims = {
+            'sub': 'oidc-locale',
+            'is_subscribed': True,
+            'email': email,
+            'name': 'Locale test',
+            'locale': 'ja-JP',
+        }
         with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token', return_value=claims):
             response = with_client.post(
                 '/oidc/token',
@@ -889,6 +949,7 @@ class TestOIDCToken:
         with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
             mock_introspect.return_value = {
                 'sub': oidc_id,
+                'is_subscribed': True,
                 'email': email,
                 'preferred_username': email,  # preferred_username is the thundermail address
                 'name': 'OIDC User',
@@ -921,6 +982,7 @@ class TestOIDCToken:
         with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
             mock_introspect.return_value = {
                 'sub': oidc_id,
+                'is_subscribed': True,
                 'email': email,
                 'preferred_username': preferred_username,
                 'username': preferred_username,
@@ -953,6 +1015,7 @@ class TestOIDCToken:
         with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as mock_introspect:
             mock_introspect.return_value = {
                 'sub': oidc_id,
+                'is_subscribed': True,
                 'preferred_username': email,
                 'name': 'OIDC User',
             }

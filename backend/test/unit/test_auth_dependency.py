@@ -26,6 +26,7 @@ from appointment.exceptions.validation import (
     InvalidTokenException,
     InvalidPermissionLevelException,
     InvalidLinkException,
+    SubscriptionRequiredException,
 )
 from appointment.routes.auth import create_access_token
 from appointment.l10n import l10n
@@ -54,7 +55,7 @@ class TestAuthDependency:
                 return effective_language, request.state.preferred_locale, l10n('locale')
 
         with patch.object(OIDCClient, 'introspect_token') as introspect:
-            introspect.return_value = {'sub': 'locale-user', 'locale': 'de-DE'}
+            introspect.return_value = {'sub': 'locale-user', 'is_subscribed': True, 'locale': 'de-DE'}
             assert load('first-token', 'en-US') == ('de', 'de', 'de')
             assert load('first-token', 'ja') == ('de', 'de', 'de')
             introspect.assert_called_once_with('first-token')
@@ -64,17 +65,18 @@ class TestAuthDependency:
 
             introspect.return_value = {
                 'sub': 'locale-user',
+                'is_subscribed': True,
                 'exp': (datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=5)).timestamp(),
             }
             assert load('unavailable-profile-token', 'fr-FR') == ('de', None, 'fr')
             assert redis.set.call_args.kwargs['ex'] == 30
 
-            introspect.return_value = {'sub': 'locale-user', 'locale': None}
+            introspect.return_value = {'sub': 'locale-user', 'is_subscribed': True, 'locale': None}
             assert load('renewed-token', 'fr-FR, en;q=0.5') == ('fr', None, 'fr')
             assert load('renewed-token', 'it-IT') == ('it', None, 'it')
             assert load('renewed-token') == ('it', None, 'en')
 
-            introspect.return_value = {'sub': 'locale-user', 'locale': 'xx'}
+            introspect.return_value = {'sub': 'locale-user', 'is_subscribed': True, 'locale': 'xx'}
             assert load('unsupported-token', 'xx;q=1, ja;q=0.5') == ('ja', None, 'ja')
             assert load('unsupported-token', 'xx') == ('en', None, 'en')
 
@@ -151,6 +153,7 @@ class TestAuthDependency:
             # Return some fake token data
             introspect_token_mock.return_value = {
                 'sub': oidc_id,
+                'is_subscribed': True,
                 'username': subscriber.username,
                 'email': subscriber.email,
                 'locale': None,
@@ -275,11 +278,85 @@ class TestAuthDependency:
         token = create_access_token(data={'sub': 'uid-123456'})
         request = Request({'type': 'http', 'headers': []})
         with (
-            patch.object(OIDCClient, 'introspect_token', return_value={'sub': 'no-associated-account'}),
+            patch.object(
+                OIDCClient, 'introspect_token', return_value={'sub': 'no-associated-account', 'is_subscribed': True}
+            ),
             with_db() as db,
             pytest.raises(InvalidTokenException),
         ):
             get_subscriber(request, token, db, None)
+
+    @pytest.mark.parametrize(
+        'claims',
+        [
+            {'is_subscribed': False},
+            # A missing claim counts as not subscribed
+            {},
+            # Only a JSON boolean counts, Keycloak maps the legacy attribute values to false on its own
+            {'is_subscribed': 'true'},
+            {'is_subscribed': 'yes'},
+            {'is_subscribed': 1},
+        ],
+    )
+    def test_get_user_from_oidc_token_introspection_requires_subscription(
+        self, with_db, with_l10n, make_pro_subscriber, make_external_connections, claims
+    ):
+        """A valid token for a user without access is refused, and the refusal is not cached."""
+        oidc_id = uuid.uuid4().hex
+        access_token = uuid.uuid4().hex
+        subscriber = make_pro_subscriber()
+        make_external_connections(subscriber_id=subscriber.id, type_id=oidc_id, type=ExternalConnectionType.oidc)
+
+        redis_mock = mock.MagicMock()
+        redis_mock.get.return_value = None
+
+        with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as introspect_token_mock:
+            introspect_token_mock.return_value = {
+                'sub': oidc_id,
+                'email': subscriber.email,
+                'exp': (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)).timestamp(),
+                **claims,
+            }
+
+            with with_db() as db:
+                with pytest.raises(SubscriptionRequiredException) as ex:
+                    get_user_from_oidc_token_introspection(db, access_token, redis_mock)
+
+        assert ex.value.status_code == 403
+        assert ex.value.detail['id'] == 'SUBSCRIPTION_REQUIRED'
+        redis_mock.set.assert_not_called()
+
+        # Their public booking pages go offline until they're let back in
+        with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as introspect_token_mock:
+            with with_db() as db:
+                assert repo.subscriber.get(db, subscriber.id).has_lost_access
+
+                introspect_token_mock.return_value = {'sub': oidc_id, 'is_subscribed': True}
+                get_user_from_oidc_token_introspection(db, access_token, redis_mock)
+                assert not repo.subscriber.get(db, subscriber.id).has_lost_access
+
+    def test_cached_subscription_cannot_undo_sweep(
+        self, with_db, with_l10n, make_pro_subscriber, make_external_connections
+    ):
+        oidc_id = uuid.uuid4().hex
+        token = uuid.uuid4().hex
+        subscriber = make_pro_subscriber()
+        make_external_connections(subscriber_id=subscriber.id, type_id=oidc_id, type=ExternalConnectionType.oidc)
+        redis = mock.MagicMock()
+        redis.get.return_value = None
+        subscribed = {'sub': oidc_id, 'is_subscribed': True}
+
+        with patch.object(OIDCClient, 'introspect_token', side_effect=[subscribed, None, subscribed]), with_db() as db:
+            get_user_from_oidc_token_introspection(db, token, redis)
+            redis.get.return_value = redis.set.call_args.kwargs['value']
+            repo.subscriber.mark_access_lost_by_oidc_ids(db, [oidc_id])
+
+            with pytest.raises(InvalidTokenException):
+                get_user_from_oidc_token_introspection(db, token, redis)
+            assert repo.subscriber.get(db, subscriber.id).has_lost_access
+
+            restored = get_user_from_oidc_token_introspection(db, token, redis)
+            assert not restored.has_lost_access
 
     def test_get_subscriber_handles_depends_object_for_redis(
         self, with_db, with_l10n, make_pro_subscriber, make_external_connections, monkeypatch
@@ -301,6 +378,7 @@ class TestAuthDependency:
             with patch('appointment.controller.apis.oidc_client.OIDCClient.introspect_token') as introspect_mock:
                 introspect_mock.return_value = {
                     'sub': oidc_id,
+                    'is_subscribed': True,
                     'username': subscriber.username,
                     'email': subscriber.email,
                 }

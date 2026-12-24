@@ -847,6 +847,27 @@ class TestSchedule:
         data = response.json()
         assert data['detail']['id'] == 'SCHEDULE_NOT_ACTIVE'
 
+    @pytest.mark.parametrize('method,path', [('post', ''), ('put', '/request')])
+    def test_public_booking_is_offline_for_a_subscriber_who_lost_access(
+        self, with_db, with_client, make_pro_subscriber, make_caldav_calendar, make_schedule, method, path
+    ):
+        """An active schedule can't be viewed or booked while its owner isn't entitled to use the service."""
+        subscriber = make_pro_subscriber()
+        calendar = make_caldav_calendar(subscriber.id, connected=True)
+        make_schedule(calendar_id=calendar.id, active=True)
+        signed_url = signed_url_by_subscriber(subscriber)
+
+        with with_db() as db:
+            repo.subscriber.mark_access_lost(db, repo.subscriber.get(db, subscriber.id))
+
+        response = getattr(with_client, method)(
+            f'/schedule/public/availability{path}',
+            json={'url': signed_url},
+            headers=auth_headers,
+        )
+        assert response.status_code == 404, response.text
+        assert response.json()['detail']['id'] == 'SCHEDULE_NOT_ACTIVE'
+
     def test_public_availability_remote_calendar_connection_error(
         self, monkeypatch, with_client, make_pro_subscriber, make_caldav_calendar, make_schedule
     ):

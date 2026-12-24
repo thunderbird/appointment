@@ -94,3 +94,35 @@ test('resets appointment store filter and sort on 401 INVALID_TOKEN', async () =
   expect(appointmentStore.selectedFilter).toBe(BookingsFilterOptions.All);
   expect(appointmentStore.selectedSort).toBe(BookingsSortOptions.DateRequested);
 });
+
+test('a signed-in user without a subscription is sent to the Accounts subscribe page', async () => {
+  window.__APP_CONFIG__ = { tbAccountDashboardUrl: 'https://accounts.example.test/dashboard' };
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+
+  // The backend refuses every authenticated request from this user.
+  server.use(http.all(`${API_URL}/*`, () => HttpResponse.json(
+    { detail: { id: 'SUBSCRIPTION_REQUIRED' } },
+    { status: 403 },
+  )));
+
+  const pinia = createPinia();
+  app = withSetup().use(pinia);
+  const user = useUserStore();
+  user.data.accessToken = 'unsubscribed';
+  await router.push('/');
+
+  wrapper = mount(App, {
+    global: {
+      plugins: [pinia, router, i18ninstance, { install: (app) => useDayJS(app, 'en') }],
+      provide: { [apiUrlKey]: API_URL },
+    },
+  });
+  await useCalendarStore().fetch();
+
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.test/subscribe'));
+  expect(user.authenticated).toBe(false);
+
+  vi.unstubAllGlobals();
+  delete window.__APP_CONFIG__;
+});
