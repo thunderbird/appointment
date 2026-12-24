@@ -65,3 +65,11 @@ def refresh_tokens():
 
     refresh_zoom_tokens_task.delay()
     print('refresh-zoom-tokens task queued.')
+
+
+@router.command('sweep-lost-access')
+def sweep_access():
+    from ..tasks.access import sweep_lost_access as sweep_lost_access_task
+
+    sweep_lost_access_task.delay()
+    print('sweep-lost-access task queued.')
